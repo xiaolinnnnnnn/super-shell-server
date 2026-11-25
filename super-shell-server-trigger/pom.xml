@@ -40,6 +40,10 @@
             <groupId>com.xiaolin</groupId>
             <artifactId>super-shell-server-domain</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.xiaolin</groupId>
+            <artifactId>super-shell-server-case</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

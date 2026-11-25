@@ -126,6 +126,9 @@ public abstract class AbstractAIAgentReActSupport extends AbstractMultiThreadStr
      * 发送文本事件
      */
     protected void sendTextEvent(ResponseBodyEmitter emitter, String content, String fullText) {
+        if (emitter == null) {
+            return;
+        }
         try {
             ReActEventDTO event = new ReActEventDTO();
             event.setEvent("text");
@@ -142,6 +145,9 @@ public abstract class AbstractAIAgentReActSupport extends AbstractMultiThreadStr
      * 发送工具调用事件
      */
     protected void sendToolCallEvent(ResponseBodyEmitter emitter, String toolCallId, String toolName, String status) {
+        if (emitter == null) {
+            return;
+        }
         try {
             ReActEventDTO event = new ReActEventDTO();
             event.setEvent("tool_call");
@@ -159,6 +165,9 @@ public abstract class AbstractAIAgentReActSupport extends AbstractMultiThreadStr
      * 发送工具结果事件
      */
     protected void sendToolResultEvent(ResponseBodyEmitter emitter, String toolCallId, String content, String status) {
+        if (emitter == null) {
+            return;
+        }
         try {
             ReActEventDTO event = new ReActEventDTO();
             event.setEvent("tool_result");
@@ -176,6 +185,9 @@ public abstract class AbstractAIAgentReActSupport extends AbstractMultiThreadStr
      * 发送步数结束事件
      */
     protected void sendRoundEndEvent(ResponseBodyEmitter emitter, int currentStep, int maxSteps, boolean shouldContinue, int totalToolCalls) {
+        if (emitter == null) {
+            return;
+        }
         try {
             ReActEventDTO.StepInfo stepInfo = new ReActEventDTO.StepInfo();
             stepInfo.setCurrentStep(currentStep);
@@ -195,17 +207,42 @@ public abstract class AbstractAIAgentReActSupport extends AbstractMultiThreadStr
 
     /**
      * 发送完成事件
+     *
+     * <p>content 为纯文本最终回复，便于前端直接渲染；执行统计信息通过 result 字段下发。
      */
     protected void sendDoneEvent(ResponseBodyEmitter emitter, ReActResultDTO result) {
+        if (emitter == null) {
+            return;
+        }
         try {
             ReActEventDTO event = new ReActEventDTO();
             event.setEvent("done");
-            event.setContent(objectMapper.writeValueAsString(result));
+            event.setContent(result != null ? result.getFinalResponse() : "");
+            event.setResult(buildResultSummary(result));
             emitter.send(objectMapper.writeValueAsString(event) + "\n");
-            log.info("发送 done 事件 {}", event);
+            log.info("发送 done 事件，总步数:{}，工具调用:{}",
+                    result != null ? result.getTotalSteps() : 0,
+                    result != null ? result.getTotalToolCalls() : 0);
         } catch (Exception e) {
             log.warn("发送 done 事件失败: {}", e.getMessage());
         }
+    }
+
+    /**
+     * 构建执行统计信息（剔除较重的工具明细，只保留计数字段）
+     */
+    private ReActResultDTO buildResultSummary(ReActResultDTO result) {
+        if (result == null) {
+            return ReActResultDTO.builder().build();
+        }
+        return ReActResultDTO.builder()
+                .totalSteps(result.getTotalSteps())
+                .totalToolCalls(result.getTotalToolCalls())
+                .maxStepsReached(result.isMaxStepsReached())
+                .userStopped(result.isUserStopped())
+                .idleTimeout(result.isIdleTimeout())
+                .stopReason(result.getStopReason())
+                .build();
     }
 
 }

@@ -24,7 +24,7 @@ public class RootNode extends AbstractArmorySupport {
 
     @Override
     protected AiAgentRegisterVO doApply(ArmoryCommandEntity requestParameter, DefaultArmoryFactory.DynamicContext dynamicContext) throws Exception {
-
+        log.info("Ai Agent 装配操作 - RootNode");
         // 路由到下一个节点
         return router(requestParameter, dynamicContext);
     }

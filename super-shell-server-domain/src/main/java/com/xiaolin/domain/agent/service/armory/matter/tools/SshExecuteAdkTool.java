@@ -24,7 +24,13 @@ public class SshExecuteAdkTool {
     @Resource
     private ISshTerminalService sshTerminalService;
 
-    private static final ThreadLocal<String> currentTerminalSession = new ThreadLocal<>();
+    /**
+     * 当前线程绑定的终端会话 ID。
+     *
+     * <p>使用 InheritableThreadLocal：智能体执行链路常由独立线程承载（如 ReAct 的 react-stream-xxx），
+     * 父线程设置的终端会话需要能被其派生的子线程继承，否则工具执行时取不到会话。
+     */
+    private static final InheritableThreadLocal<String> currentTerminalSession = new InheritableThreadLocal<>();
 
     // 危险命令模式（需要用户确认），这些命令，也可以设计成配置来使用
     private static final Pattern DANGEROUS_PATTERN = Pattern.compile(

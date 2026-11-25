@@ -57,6 +57,11 @@ public class ReActEventDTO {
      */
     private StepInfo stepInfo;
 
+    /**
+     * 执行统计信息（done 时，content 仍为纯文本回复）
+     */
+    private ReActResultDTO result;
+
     @Data
     public static class StepInfo {
         /** 当前步数 */

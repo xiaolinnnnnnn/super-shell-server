@@ -6,6 +6,7 @@ import com.xiaolin.cases.react.AbstractAIAgentReActSupport;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
 import com.xiaolin.domain.agent.model.entity.ChatMessageEntity;
 import com.xiaolin.domain.agent.service.ILongTermMemoryService;
+import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -53,26 +54,24 @@ public class RootNode extends AbstractAIAgentReActSupport {
         String terminalSessionId = requestParameter.getTerminalSessionId();
         String message = requestParameter.getMessage();
 
-        // 2. 绑定终端会话（ThreadLocal + 映射绑定，支持异步和跨请求继承）
-        if (terminalSessionId != null && !terminalSessionId.isEmpty()) {
-            setCurrentTerminalSession(terminalSessionId);
-            bindTerminalSession(sessionId, terminalSessionId);
-        } else {
-            // 尝试从会话绑定中恢复
-            String boundTerminal = getTerminalSession(sessionId);
-            if (boundTerminal != null) {
-                setCurrentTerminalSession(boundTerminal);
-                dynamicContext.setTerminalSessionId(boundTerminal); // 补齐 dynamicContext 中的值
-            }
+        // 2. 解析终端会话：优先取入参，缺省时回退到会话绑定（支持同会话多轮复用）
+        String effectiveTerminalSessionId = terminalSessionId;
+        if (effectiveTerminalSessionId == null || effectiveTerminalSessionId.isEmpty()) {
+            effectiveTerminalSessionId = getTerminalSession(sessionId);
+        }
+        if (effectiveTerminalSessionId != null && !effectiveTerminalSessionId.isEmpty()) {
+            // case 层自身的上下文绑定
+            setCurrentTerminalSession(effectiveTerminalSessionId);
+            bindTerminalSession(sessionId, effectiveTerminalSessionId);
+            // ADK 工具侧绑定：必须落在真正执行链路（调用 runner）的线程上，否则工具取不到终端会话
+            SshExecuteAdkTool.setCurrentTerminalSession(effectiveTerminalSessionId);
         }
 
         // 3. 初始化上下文
         dynamicContext.setSessionId(sessionId);
         dynamicContext.setUserId(userId);
         dynamicContext.setAgentId(agentId);
-        if (dynamicContext.getTerminalSessionId() == null) {
-            dynamicContext.setTerminalSessionId(terminalSessionId);
-        }
+        dynamicContext.setTerminalSessionId(effectiveTerminalSessionId);
         
         // 记录首轮最干净的原始任务，防止在长对话或前缀注入后被污染
         dynamicContext.setOriginalUserTask(message);

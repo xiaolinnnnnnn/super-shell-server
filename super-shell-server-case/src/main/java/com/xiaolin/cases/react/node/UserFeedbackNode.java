@@ -6,6 +6,7 @@ import com.xiaolin.cases.react.AbstractAIAgentReActSupport;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
 import com.xiaolin.domain.agent.service.IChatContextService;
 import com.xiaolin.domain.agent.service.IPromptService;
+import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -50,9 +51,13 @@ public class UserFeedbackNode extends AbstractAIAgentReActSupport {
         // 3. 将会话中实际执行的工具调用记录设置到结果中
         result.setToolCalls(dynamicContext.getExecutedToolCalls());
 
-        // 4. 清理资源绑定和缓存
+        // 4. 发送收尾事件（流式场景；非流式 emitter 为空时自动跳过）
+        sendDoneEvent(dynamicContext.getEmitter(), result);
+
+        // 5. 清理资源绑定和缓存
         unbindTerminalSession(sessionId);
         clearCurrentTerminalSession();
+        SshExecuteAdkTool.clearCurrentTerminalSession();
         chatContextService.clearSessionContext(sessionId);
         promptService.clearMilestones(sessionId);
 

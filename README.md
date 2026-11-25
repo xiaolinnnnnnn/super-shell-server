@@ -200,9 +200,12 @@ super-shell-server/
 | `text` | `content`、`fullText` | 模型增量文本 |
 | `tool_call` | `toolCallId`、`toolName`、`status` | 模型决定执行命令 |
 | `tool_result` | `toolCallId`、`content`、`status` | 命令输出 |
-| `done` | `content` | 本轮结束（完整文本） |
+| `round_end` | `stepInfo{currentStep,maxSteps,shouldContinue,totalToolCalls}` | 一轮 ReAct 循环结束 |
+| `done` | `content`（纯文本回复）、`result`（步数/工具调用数等统计） | 本轮结束 |
 | `error` | `content` | 异常信息 |
 | （注释帧） | `: heartbeat` | 每 15 秒保活 |
+
+`chat` / `chat_stream` 均由 case 层的 ReAct 引擎承载（`IAIAgentReActServiceCase`），trigger 只做入参补全与异常封装。
 
 ### 5.2 SSH 连接（`/api/v1/ssh`）
 

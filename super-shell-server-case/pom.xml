@@ -22,6 +22,12 @@
             <artifactId>super-shell-server-domain</artifactId>
         </dependency>
 
+        <!-- 统一错误码与业务异常 -->
+        <dependency>
+            <groupId>com.xiaolin</groupId>
+            <artifactId>super-shell-server-types</artifactId>
+        </dependency>
+
         <!-- 设计模式框架 -->
         <dependency>
             <groupId>cn.bugstack.wrench</groupId>
