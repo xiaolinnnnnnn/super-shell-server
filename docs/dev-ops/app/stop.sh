@@ -1,1 +1,1 @@
-docker stop xlssh-server
+docker stop super-shell-server

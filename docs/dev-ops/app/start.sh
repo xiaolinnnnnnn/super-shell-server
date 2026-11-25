@@ -1,5 +1,5 @@
-CONTAINER_NAME=xlssh-server
-IMAGE_NAME=system/xlssh-server:1.0
+CONTAINER_NAME=super-shell-server
+IMAGE_NAME=system/super-shell-server:1.0
 PORT=8091
 
 echo "容器部署开始 ${CONTAINER_NAME}"
