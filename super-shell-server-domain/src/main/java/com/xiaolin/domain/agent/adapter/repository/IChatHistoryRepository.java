@@ -39,6 +39,14 @@ public interface IChatHistoryRepository {
     void saveMessage(ChatMessageEntity message);
 
     /**
+     * 用首条用户消息更新会话标题（仅当标题还是默认值「新会话」时生效）。
+     *
+     * @param sessionId 会话 ID
+     * @param title     新标题
+     */
+    void updateSessionTitle(String sessionId, String title);
+
+    /**
      * 获取指定会话最近 N 条消息（按时间倒序查询，返回时转为正序）。
      * <p>
      * SQL 层 {@code ORDER BY id DESC LIMIT N} 取最近 N 条，Java 层 {@code Collections.reverse()} 转正序，
@@ -96,4 +104,37 @@ public interface IChatHistoryRepository {
      * @return 消息列表（时间正序）
      */
     List<ChatMessageEntity> queryMessageList(String sessionId, int limit);
+
+    /**
+     * 按游标分页查询消息（用于前端「加载更早」）。
+     *
+     * @param sessionId 会话 ID
+     * @param beforeId  只取 id 小于该值的消息；为空时取最新一页
+     * @param limit     最大返回条数
+     * @return 消息列表（时间正序）
+     */
+    List<ChatMessageEntity> queryMessagesBefore(String sessionId, Long beforeId, int limit);
+
+    /**
+     * 查询会话元数据（删除会话时用于清理 ADK Session）。
+     *
+     * @param sessionId 会话 ID
+     * @return 会话实体，不存在返回 null
+     */
+    ChatSessionEntity querySessionById(String sessionId);
+
+    /**
+     * 重命名会话（用户手动改名，不受默认标题限制）。
+     *
+     * @param sessionId 会话 ID
+     * @param title     新标题
+     */
+    void renameSession(String sessionId, String title);
+
+    /**
+     * 删除会话及其全部消息、里程碑（级联清理）。
+     *
+     * @param sessionId 会话 ID
+     */
+    void deleteSessionCascade(String sessionId);
 }

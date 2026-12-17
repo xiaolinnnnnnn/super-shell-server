@@ -1,9 +1,11 @@
 package com.xiaolin.test.infrastructure;
 
 import com.xiaolin.infrastructure.adapter.port.SshSessionPort;
+import com.xiaolin.domain.shell.model.valobj.SshAuthVO;
 import com.jcraft.jsch.ChannelExec;
 import com.jcraft.jsch.JSchException;
 import com.jcraft.jsch.Session;
+import org.junit.Ignore;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -14,18 +16,18 @@ import java.util.Scanner;
 
 /**
  * 手动交互式 SSH 集成测试。
- * 启动后在控制台输入密码，连接成功后可持续输入命令查看远端执行结果。
+ * <p>启动后在控制台输入密码，连接成功后可持续输入命令查看远端执行结果。
+ * <p><b>不参与自动化测试</b>：需要手动输入密码、连的是真实公网主机，CI 里会一直阻塞，
+ * 所以 {@code @Test} 方法加了 {@link Ignore}，请直接跑 {@code main}。
  */
 public class SshSessionPortManualTest {
 
-    /**
-     * 这个里的IP、账号要换成你自己的云服务器；<a href="http://618.gaga.plus/">http://618.gaga.plus/</a>
-     */
-    private static final String HOST = "81.70.245.73";
+    private static final String HOST = "192.0.2.10";
     private static final int PORT = 22;
     private static final String USERNAME = "ubuntu";
     private static final String CONNECTION_ID = "manual-ssh-test";
 
+    @Ignore("手动交互式测试：需要输入密码并连真实主机，默认跳过；请直接运行 main")
     @Test
     public void test_connect_and_execute_commands_interactively() throws Exception {
         runInteractiveDemo();
@@ -41,7 +43,8 @@ public class SshSessionPortManualTest {
 
         Assert.assertTrue("密码不能为空", password != null && !password.isBlank());
 
-        boolean connected = sshSessionPort.connect(CONNECTION_ID, HOST, PORT, USERNAME, password, null);
+        boolean connected = sshSessionPort.connect(CONNECTION_ID, HOST, PORT, USERNAME,
+                SshAuthVO.builder().password(password).build(), 15_000, false);
         Assert.assertTrue("SSH 连接失败，请检查 IP、账号或密码是否正确", connected);
 
         try {

@@ -2,16 +2,16 @@ package com.xiaolin.cases.react.factory;
 
 import com.xiaolin.api.dto.ReActResultDTO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 
 /**
  * ReAct 动态上下文
@@ -114,16 +114,16 @@ public class DefaultReActFactory {
         /** 最大工具调用次数（总计） */
         private int maxToolCalls;
 
-        /** 每轮最大工具调用次数 */
-        private int maxToolCallsPerRound;
+        /** 每步最大工具调用次数（当前未被读取，预留给单步限流） */
+        private int maxToolCallsPerStep;
 
         /** 总工具调用次数 (作为真值源) */
         @Builder.Default
         private AtomicInteger totalToolCallCount = new AtomicInteger(0);
 
-        /** 当前轮工具调用次数 */
+        /** 当前步工具调用次数 */
         @Builder.Default
-        private AtomicInteger roundToolCallCount = new AtomicInteger(0);
+        private AtomicInteger stepToolCallCount = new AtomicInteger(0);
 
         // ══════════════════════════════════════════════════════════
         //  AI 响应缓冲（用于累积流式文本）
@@ -136,6 +136,28 @@ public class DefaultReActFactory {
         /** 累积的 reasoning_content */
         @Builder.Default
         private StringBuilder assistantReasoning = new StringBuilder();
+
+        /**
+         * 正文段落号（跨 ReAct 步单调递增）。
+         *
+         * <p>为什么要显式编号：{@code text} 事件里的 {@code fullText} 是**本步从 0 开始**的累计值，
+         * 前端拿到一帧短文本时无法判断它是「新一段的开头」还是「同一段的后续」——
+         * 曾经靠文本前缀去猜，结果把同一段结论拼成两遍、甚至把开头几个字吞掉。
+         * 有了段号，前端只要 {@code segments[no] = fullText} 整段替换即可，
+         * 幂等、与到达顺序无关，重复帧也不会翻倍。
+         */
+        @Builder.Default
+        private AtomicInteger textSegmentSeq = new AtomicInteger(0);
+
+        /** 当前正文段落号（本步开口前所在段） */
+        public int currentTextSegment() {
+            return textSegmentSeq.get();
+        }
+
+        /** 开启新的一段正文，返回新的段号 */
+        public int nextTextSegment() {
+            return textSegmentSeq.incrementAndGet();
+        }
 
         /** 上一轮次收到的 reasoning_content（需要回传给 API） */
         private String lastReasoningContent;
@@ -158,13 +180,13 @@ public class DefaultReActFactory {
         private ReActResultDTO result;
 
         // ══════════════════════════════════════════════════════════
-        //  工具定义（参考 WaLiCode ai.ts）
+        //  工具定义
         // ══════════════════════════════════════════════════════════
 
         /**
          * 工具回调列表（从 ArmoryService 装配链路获取）
          */
-        private org.springframework.ai.tool.ToolCallback[] toolCallbacks;
+        private ToolCallback[] toolCallbacks;
 
         /**
          * 是否使用 Anthropic 格式（tool_call_id vs tool_use_id）
@@ -180,7 +202,7 @@ public class DefaultReActFactory {
         private List<String> recentCommands = new ArrayList<>();
 
         // ══════════════════════════════════════════════════════════
-        //  意图状态（Phase 3: 意图识别系统）
+        //  意图状态
         // ══════════════════════════════════════════════════════════
 
         /** 当前意图名称（IntentTypeEnumVO 的 name()，注入 Prompt 前缀用） */
@@ -205,15 +227,15 @@ public class DefaultReActFactory {
             totalToolCallCount.incrementAndGet();
         }
 
-        public void incrementRoundToolCalls() {
-            roundToolCallCount.incrementAndGet();
+        public void incrementStepToolCalls() {
+            stepToolCallCount.incrementAndGet();
         }
 
-        public void resetRoundToolCalls() {
-            roundToolCallCount.set(0);
+        public void resetStepToolCalls() {
+            stepToolCallCount.set(0);
         }
 
-        public void resetRoundBuffers() {
+        public void resetStepBuffers() {
             currentToolCalls.clear();
             currentToolResults.clear();
             assistantContent.setLength(0);

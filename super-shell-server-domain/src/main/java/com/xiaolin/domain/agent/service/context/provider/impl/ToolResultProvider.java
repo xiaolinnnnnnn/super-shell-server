@@ -58,6 +58,10 @@ public class ToolResultProvider implements ContextProvider {
     private final Map<String, String> summaryCache = new ConcurrentHashMap<>();
 
     private static final int MAX_ENTRIES_PER_SESSION = 50;
+    /** 单条工具结果进入 Prompt 的最大字符数 */
+    private static final int MAX_RESULT_CHARS = 4000;
+    /** 截断时保留的尾部字符数，避免丢掉报错信息的最后几行 */
+    private static final int TAIL_RESULT_CHARS = 800;
 
     @Override
     public String getName() {
@@ -115,7 +119,11 @@ public class ToolResultProvider implements ContextProvider {
      */
     public void pushResult(String sessionId, String toolName, String result) {
         List<ToolResultEntry> entries = results.computeIfAbsent(sessionId, k -> new CopyOnWriteArrayList<>());
-        entries.add(new ToolResultEntry(toolName, result));
+        /*
+         * 单条结果先截断：一条 df -h / 大日志动辄几百 KB，原样塞回 Prompt 会直接撑爆 token 预算，
+         * 也让后续每一轮都变慢变贵。只保留头尾各一段，中间用省略号占位。
+         */
+        entries.add(new ToolResultEntry(toolName, truncateResult(result)));
         
         // 限制最大缓存条目数，防止内存泄露
         while (entries.size() > MAX_ENTRIES_PER_SESSION) {
@@ -184,11 +192,27 @@ public class ToolResultProvider implements ContextProvider {
         return s.length() > max ? s.substring(0, max) + "..." : s;
     }
 
+    /**
+     * 截断超长工具输出，保留头尾。
+     *
+     * <p>一条 df -h / 大日志动辄几百 KB，原样塞回 Prompt 会撑爆 token 预算，
+     * 也让后续每一轮都更慢更贵；只保留头尾并标注省略了多少字符。
+     */
+    private String truncateResult(String result) {
+        if (result == null || result.length() <= MAX_RESULT_CHARS) {
+            return result;
+        }
+        int head = MAX_RESULT_CHARS - TAIL_RESULT_CHARS;
+        int omitted = result.length() - MAX_RESULT_CHARS;
+        return result.substring(0, head)
+                + "\n...（已省略 " + omitted + " 字符，完整内容请查看终端输出）...\n"
+                + result.substring(result.length() - TAIL_RESULT_CHARS);
+    }
+
     @Data
     @AllArgsConstructor
     public static class ToolResultEntry {
         private String toolName;
         private String result;
     }
-
 }

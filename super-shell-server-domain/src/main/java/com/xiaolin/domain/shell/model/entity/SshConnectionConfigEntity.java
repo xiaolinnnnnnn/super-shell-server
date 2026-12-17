@@ -35,7 +35,13 @@ public class SshConnectionConfigEntity {
         if (connectTimeout == null) connectTimeout = 10;
         if (keepaliveInterval == null) keepaliveInterval = 60;
         if (compression == null) compression = false;
-        if (strictHostKeyCheck == null) strictHostKeyCheck = true;
+        /*
+         * 默认关闭严格主机密钥校验：
+         * 之前默认 true，而服务端从来没有维护 known_hosts，
+         * 结果「新建连接 → 连接」永远报 reject HostKey，用户只会看到一句「连接失败」。
+         * 需要更严格时可在表单里显式打开。
+         */
+        if (strictHostKeyCheck == null) strictHostKeyCheck = false;
         return this;
     }
 

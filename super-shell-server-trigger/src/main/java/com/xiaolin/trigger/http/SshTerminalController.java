@@ -1,14 +1,20 @@
 package com.xiaolin.trigger.http;
 
+import com.xiaolin.api.ISshTerminalApi;
 import com.xiaolin.api.dto.*;
 import com.xiaolin.api.response.Response;
 import com.xiaolin.domain.shell.model.entity.TerminalSessionEntity;
+import com.xiaolin.domain.shell.model.valobj.TerminalReadResultVO;
+import com.xiaolin.domain.shell.model.valobj.TerminalSessionVO;
+import com.xiaolin.domain.shell.service.ISshConnectionService;
 import com.xiaolin.domain.shell.service.ISshTerminalService;
 import com.xiaolin.types.enums.ResponseCode;
+import com.xiaolin.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.*;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
+import java.util.List;
 
 /**
  * SSH终端操作 HTTP 控制器
@@ -20,10 +26,14 @@ import javax.annotation.Resource;
 @RestController
 @RequestMapping("/api/v1/ssh/terminal")
 @CrossOrigin(origins = "*")
-public class SshTerminalController implements com.xiaolin.api.ISshTerminalService {
+public class SshTerminalController implements ISshTerminalApi {
 
     @Resource
     private ISshTerminalService sshTerminalDomainService;
+
+    /** 打开终端时如果发现 SSH 连接已失效，用它自动重连一次 */
+    @Resource
+    private ISshConnectionService sshConnectionDomainService;
 
     @RequestMapping(value = "open", method = RequestMethod.POST)
     public Response<TerminalOpenResponseDTO> openTerminal(@RequestBody TerminalOpenRequestDTO requestDTO) {
@@ -33,8 +43,27 @@ public class SshTerminalController implements com.xiaolin.api.ISshTerminalServic
             int cols = requestDTO.getCols() != null ? requestDTO.getCols() : 120;
             int rows = requestDTO.getRows() != null ? requestDTO.getRows() : 24;
 
-            TerminalSessionEntity entity = sshTerminalDomainService.openTerminal(
-                    requestDTO.getConnectionId(), cols, rows);
+            TerminalSessionEntity entity;
+            try {
+                entity = sshTerminalDomainService.openTerminal(requestDTO.getConnectionId(), cols, rows);
+            } catch (AppException lost) {
+                /* 只有「连接不可用」才值得重连一次；其它错误码（参数错 / 认证失败）重试没有意义 */
+                if (!ResponseCode.E0003.getCode().equals(lost.getCode())) {
+                    throw lost;
+                }
+                /*
+                 * 连接掉了（含 TCP 半开的僵尸会话）：自动重连一次再开终端。
+                 * 用户视角是「点了重连/重新打开就能用」，而不是「重连成功但几秒后又断」。
+                 */
+                log.warn("打开终端时发现 SSH 连接失效，尝试自动重连 connectionId={} reason={}",
+                        requestDTO.getConnectionId(), lost.getInfo());
+                if (!sshConnectionDomainService.connect(requestDTO.getConnectionId())) {
+                    throw lost;
+                }
+                entity = sshTerminalDomainService.openTerminal(requestDTO.getConnectionId(), cols, rows);
+                log.info("自动重连后打开终端成功 connectionId={} sessionId={}",
+                        requestDTO.getConnectionId(), entity.getSessionId());
+            }
 
             // 等待 MOTD 积累完后 drain 缓冲区，作为 initialOutput 返回
             // 这样前端不依赖轮询获取初始输出，避免时序问题导致"有时显示有时不显示"
@@ -50,6 +79,16 @@ public class SshTerminalController implements com.xiaolin.api.ISshTerminalServic
                     .code(ResponseCode.SUCCESS.getCode())
                     .info(ResponseCode.SUCCESS.getInfo())
                     .data(response)
+                    .build();
+        } catch (AppException e) {
+            /*
+             * 领域异常自带码与文案，直接透出。
+             * E0003 走到这里说明「自动重连也没成功」，前端据此提示用户手动重连。
+             */
+            log.warn("打开终端会话失败 code={} info={}", e.getCode(), e.getInfo());
+            return Response.<TerminalOpenResponseDTO>builder()
+                    .code(e.getCode() == null ? ResponseCode.UN_ERROR.getCode() : e.getCode())
+                    .info(e.getInfo() == null ? ResponseCode.UN_ERROR.getInfo() : e.getInfo())
                     .build();
         } catch (IllegalStateException | IllegalArgumentException e) {
             log.warn("打开终端会话参数错误: {}", e.getMessage());
@@ -144,12 +183,41 @@ public class SshTerminalController implements com.xiaolin.api.ISshTerminalServic
         }
     }
 
+    /**
+     * 接口契约实现（无映射）：保留旧签名，供 api 层契约使用。
+     */
+    @Override
+    public Response<TerminalReadResponseDTO> readFromTerminal(String sessionId) {
+        return doReadTerminal(sessionId, null);
+    }
+
+    /**
+     * 读取终端增量输出。
+     *
+     * <p>带上 {@code cursor} 时按游标读（不消费、可多读者），
+     * 不带时沿用旧语义（读一次消费一次），返回里始终带着下一次的 cursor。
+     */
     @RequestMapping(value = "read", method = RequestMethod.GET)
-    public Response<TerminalReadResponseDTO> readFromTerminal(@RequestParam("sessionId") String sessionId) {
+    public Response<TerminalReadResponseDTO> readFromTerminalWithCursor(
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(value = "cursor", required = false) Long cursor) {
+        return doReadTerminal(sessionId, cursor);
+    }
+
+    private Response<TerminalReadResponseDTO> doReadTerminal(String sessionId, Long cursor) {
         try {
-            String output = sshTerminalDomainService.readTerminal(sessionId);
+            TerminalReadResultVO readResult = cursor == null
+                    ? TerminalReadResultVO.builder()
+                        .output(sshTerminalDomainService.readTerminal(sessionId))
+                        .cursor(0L)
+                        .state(TerminalReadResultVO.STATE_ALIVE)
+                        .build()
+                    : sshTerminalDomainService.readTerminal(sessionId, cursor);
             TerminalReadResponseDTO response = TerminalReadResponseDTO.builder()
-                    .output(output != null ? output : "")
+                    .output(readResult.getOutput() != null ? readResult.getOutput() : "")
+                    .cursor(readResult.getCursor())
+                    .state(readResult.getState())
+                    .reason(readResult.getReason())
                     .build();
             return Response.<TerminalReadResponseDTO>builder()
                     .code(ResponseCode.SUCCESS.getCode())
@@ -209,4 +277,24 @@ public class SshTerminalController implements com.xiaolin.api.ISshTerminalServic
         }
     }
 
+
+    /**
+     * 当前存活的终端会话（前端心跳 / 运维排查用）。
+     */
+    @RequestMapping(value = "sessions", method = RequestMethod.GET)
+    public Response<List<TerminalSessionVO>> listTerminalSessions() {
+        try {
+            return Response.<List<TerminalSessionVO>>builder()
+                    .code(ResponseCode.SUCCESS.getCode())
+                    .info(ResponseCode.SUCCESS.getInfo())
+                    .data(sshTerminalDomainService.listTerminalSessions())
+                    .build();
+        } catch (Exception e) {
+            log.error("查询终端会话列表失败", e);
+            return Response.<List<TerminalSessionVO>>builder()
+                    .code(ResponseCode.UN_ERROR.getCode())
+                    .info("查询失败: " + e.getMessage())
+                    .build();
+        }
+    }
 }

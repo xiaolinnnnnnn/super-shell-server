@@ -1,33 +1,22 @@
 package com.xiaolin.test.api.model;
 
+import com.xiaolin.test.support.DemoChatModel;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.Ignore;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 /**
  * Spring AI Test
  * 文档：<a href="https://docs.spring.io/spring-ai/reference/1.0/api/advisors.html">spring ai</a>
+ * <p>手动演示脚本：只跑 {@code main}，不参与自动化测试。
  * @author xiaolin
  */
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 @Slf4j
 public class SpringAiApiTest {
 
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://apis.itedus.cn/")
-                .apiKey(System.getenv("SUPER_SHELL_AI_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model("gpt-4.1")
-                        .build())
-                .build();
+        ChatModel chatModel = DemoChatModel.create("https://apis.itedus.cn", "gpt-4.1", null);
 
         String call = chatModel.call("hi 你好哇!");
 

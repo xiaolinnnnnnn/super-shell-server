@@ -3,22 +3,19 @@ package com.xiaolin.test.api.tool.mcp;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
+import com.xiaolin.test.support.DemoChatModel;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Test;
-import org.springaicommunity.agent.tools.SkillsTool;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.ai.tool.ToolCallback;
 
 import java.net.MalformedURLException;
 import java.net.URL;
 import java.time.Duration;
 
 /**
- * Spring Ai Tool
+ * Spring Ai Tool（MCP 形态）
+ * <p>{@code main} 是手动演示脚本；{@code test_url} 只解析 URL、不联网，正常参与自动化测试。
  *
  * @author xiaolin
  */
@@ -26,22 +23,10 @@ import java.time.Duration;
 public class SpringAiToolTest {
 
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://apis.itedus.cn")
-                .apiKey(System.getenv("SUPER_SHELL_AI_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model("gpt-4.1")
-                        .toolCallbacks(SyncMcpToolCallbackProvider.builder()
-                                .mcpClients(sseMcpClient()).build()
-                                .getToolCallbacks())
-                        .build())
-                .build();
+        ChatModel chatModel = DemoChatModel.create("https://apis.itedus.cn", "gpt-4.1",
+                java.util.Arrays.asList(SyncMcpToolCallbackProvider.builder()
+                        .mcpClients(sseMcpClient()).build()
+                        .getToolCallbacks()));
 
         String call = chatModel.call("你哪有哪些工具能力");
 
@@ -56,7 +41,7 @@ public class SpringAiToolTest {
 
         // 自己申请 api_key
         HttpClientSseClientTransport sseClientTransport = HttpClientSseClientTransport.builder("http://appbuilder.baidu.com")
-                .sseEndpoint("/v2/ai_search/mcp/sse?api_key=bce-v3/ALTAK-JFZXXLpfxhAutDQvJ32Ei/4492c1879b8c2f0df4612ef5b4a52df1c1fba9f7")
+                .sseEndpoint("/v2/ai_search/mcp/sse?api_key=bce-v3/ALTAK-xxx")
                 .build();
 
         McpSyncClient mcpSyncClient = McpClient.sync(sseClientTransport).requestTimeout(Duration.ofMinutes(360)).build();
@@ -68,7 +53,7 @@ public class SpringAiToolTest {
 
     @Test
     public void test_url() throws MalformedURLException {
-        String fullUrl = "http://appbuilder.baidu.com/v2/ai_search/mcp/sse?api_key=bce-v3/ALTAK-JFZXXLpfxhAutDQvJ32Ei/4492c1879b8c2f0df4612ef5b4a52df1c1fba9f7";
+        String fullUrl = "http://appbuilder.baidu.com/v2/ai_search/mcp/sse?api_key=bce-v3/ALTAK-xxx";
 
         fullUrl = "http://127.0.0.1:9999/sse?apiKey=xxxx";
 

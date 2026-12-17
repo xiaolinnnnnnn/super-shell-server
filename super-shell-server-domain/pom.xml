@@ -18,9 +18,21 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-openai</artifactId>
         </dependency>
+        <!-- Spring AI 2.0 起走 OpenAI 官方客户端：核心包 + OkHttp 传输实现 -->
+        <dependency>
+            <groupId>com.openai</groupId>
+            <artifactId>openai-java-client-okhttp</artifactId>
+            <version>4.49.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-mcp</artifactId>
+        </dependency>
+        <!-- MCP SDK 2.0 把 Jackson 绑定拆成独立模块，stdio 传输要用 jackson2 版 -->
+        <dependency>
+            <groupId>io.modelcontextprotocol.sdk</groupId>
+            <artifactId>mcp-json-jackson2</artifactId>
+            <version>2.0.0</version>
         </dependency>
         <dependency>
             <groupId>com.google.adk</groupId>

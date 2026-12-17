@@ -1,6 +1,7 @@
 package com.xiaolin.domain.agent.service.context.provider.impl;
 
 import com.xiaolin.domain.agent.service.context.provider.ContextProvider;
+import com.xiaolin.domain.agent.service.ITurnControlService;
 import com.xiaolin.domain.shell.service.ISshTerminalService;
 import org.springframework.stereotype.Component;
 
@@ -44,6 +45,10 @@ public class TerminalStateProvider implements ContextProvider {
 
     @Resource
     private ISshTerminalService sshTerminalService;
+
+    /** 轮次控制服务：用户点「停止」后连环境采集命令也不该再往服务器上发 */
+    @Resource
+    private ITurnControlService turnControlService;
 
     @Override
     public String getName() {
@@ -91,10 +96,14 @@ public class TerminalStateProvider implements ContextProvider {
         if (terminalSessionId == null || terminalSessionId.isEmpty()) {
             return result;
         }
+        // 用户已经点了「停止」：连环境采集都不该再往服务器上发命令
+        if (turnControlService.isCancelled(sessionId)) {
+            return result;
+        }
 
-        String osInfo = safeExec(terminalSessionId, "uname -srm");
-        String user = safeExec(terminalSessionId, "whoami");
-        String pwd = safeExec(terminalSessionId, "pwd");
+        String osInfo = safeExec(sessionId, terminalSessionId, "uname -srm");
+        String user = safeExec(sessionId, terminalSessionId, "whoami");
+        String pwd = safeExec(sessionId, terminalSessionId, "pwd");
 
         result.put("osInfo", osInfo);
         result.put("currentUser", user);
@@ -102,9 +111,14 @@ public class TerminalStateProvider implements ContextProvider {
         return result;
     }
 
-    private String safeExec(String terminalSessionId, String cmd) {
+    private String safeExec(String sessionId, String terminalSessionId, String cmd) {
         try {
-            String res = sshTerminalService.executeCommand(terminalSessionId, cmd);
+            /*
+             * 采集命令也要能被打断：取消时一条 `pwd`/`whoami` 也属于「还在服务器上跑命令」。
+             * 传 abort 后最多 100ms 就返回，且不会把结果写进上下文。
+             */
+            String res = sshTerminalService.executeCommand(
+                    terminalSessionId, cmd, () -> turnControlService.isCancelled(sessionId));
             return res != null ? res.trim() : "";
         } catch (Exception e) {
             return "";

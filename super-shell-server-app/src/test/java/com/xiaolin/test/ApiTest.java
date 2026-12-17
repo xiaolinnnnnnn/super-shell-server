@@ -1,5 +1,5 @@
 package com.xiaolin.test;
-import com.xiaolin.domain.agent.service.armory.matter.patch.MySpringAI;
+
 import com.alibaba.fastjson.JSON;
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.events.Event;
@@ -8,31 +8,31 @@ import com.google.adk.runner.InMemoryRunner;
 import com.google.adk.sessions.Session;
 import com.google.genai.types.Content;
 import com.google.genai.types.Part;
+import com.xiaolin.test.support.DemoChatModel;
 import io.reactivex.rxjava3.core.Flowable;
+import org.junit.Ignore;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.content.Media;
-import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.util.MimeType;
 import org.springframework.util.MimeTypeUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.junit4.SpringRunner;
 
 import java.io.InputStream;
 
+/**
+ * 多模态 + Agent 手动演示。
+ * <p>手动脚本：只跑 {@code main}，不参与自动化测试（原先的 {@code @SpringBootTest} 已去掉——
+ * 这个类不注入任何 Bean，纯手工构建模型，挂着注解只会白起一次容器）。
+ */
 @Slf4j
-@RunWith(SpringRunner.class)
-@SpringBootTest
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 public class ApiTest {
 
     public static void main(String[] args) throws Exception {
@@ -41,19 +41,7 @@ public class ApiTest {
         Resource resource = new ClassPathResource("dog.png", classLoader);
         assert resourceAsStream != null;
 
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://apis.itedus.cn")
-                .apiKey(System.getenv("SUPER_SHELL_AI_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model("gpt-4o")
-                        .build())
-                .build();
+        ChatModel chatModel = DemoChatModel.create("https://apis.itedus.cn", "gpt-4o", null);
 
         // 模型测试，没问题可以识别图片
 //        ChatResponse response = chatModel.call(new Prompt(
@@ -75,7 +63,7 @@ public class ApiTest {
         LlmAgent agent = LlmAgent.builder()
                 .name("test")
                 .description("Chess coach agent")
-                .model(new MySpringAI(chatModel))
+                .model(new SpringAI(chatModel))
                 .instruction("""
                         You are a knowledgeable chess coach
                         who helps chess players train and sharpen their chess skills.

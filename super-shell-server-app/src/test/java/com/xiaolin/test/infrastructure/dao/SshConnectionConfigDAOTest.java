@@ -2,14 +2,16 @@ package com.xiaolin.test.infrastructure.dao;
 
 import com.xiaolin.infrastructure.dao.ISshConnectionConfigDAO;
 import com.xiaolin.infrastructure.dao.po.SshConnectionConfigPO;
+import com.xiaolin.test.support.TestEnvironment;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 /**
  * SSH连接高级配置DAO测试
@@ -24,14 +26,22 @@ public class SshConnectionConfigDAOTest {
     @Resource
     private ISshConnectionConfigDAO sshConnectionConfigDAO;
 
+    /** 没有本地 MySQL 凭据时跳过，避免 CI 上误报 */
+    @Before
+    public void requireDatabase() {
+        TestEnvironment.assumeDatabase();
+    }
+
     /**
      * 测试：插入或更新SSH连接高级配置
+     *
+     * <p>原来写死别人的 {@code 0eb185a6...}，等于篡改一条真实配置；换成独立 ID，
+     * 不碰任何已有数据。
      */
     @Test
     public void test_insertOrUpdate() {
-        // 构造测试数据
         SshConnectionConfigPO po = SshConnectionConfigPO.builder()
-                .connectionId("0eb185a6c2964c50be6a8a4bf917c2c9")
+                .connectionId("test-config-" + System.currentTimeMillis())
                 .connectTimeout(30)
                 .keepaliveInterval(60)
                 .startupCommand(null)
@@ -40,7 +50,6 @@ public class SshConnectionConfigDAOTest {
                 .knownHosts(null)
                 .build();
 
-        // 执行插入或更新
         sshConnectionConfigDAO.insertOrUpdate(po);
 
         log.info("测试结果：插入或更新成功");
@@ -48,15 +57,27 @@ public class SshConnectionConfigDAOTest {
 
     /**
      * 测试：根据连接ID查询高级配置
+     *
+     * <p>自己插一条再查（配置 DAO 没有 delete，只能靠唯一 ID 互不干扰），
+     * 不再依赖库里恰好存在某个固定 ID。
      */
     @Test
     public void test_queryByConnectionId() {
-        // 执行查询
-        SshConnectionConfigPO result = sshConnectionConfigDAO.queryByConnectionId("0eb185a6c2964c50be6a8a4bf917c2c9");
+        String testConnectionId = "test-config-query-" + System.currentTimeMillis();
+        sshConnectionConfigDAO.insertOrUpdate(SshConnectionConfigPO.builder()
+                .connectionId(testConnectionId)
+                .connectTimeout(30)
+                .keepaliveInterval(60)
+                .startupCommand(null)
+                .compression(0)
+                .strictHostKeyCheck(1)
+                .knownHosts(null)
+                .build());
 
-        // 验证结果
+        SshConnectionConfigPO result = sshConnectionConfigDAO.queryByConnectionId(testConnectionId);
+
         Assert.assertNotNull("查询结果不应为空", result);
-        Assert.assertEquals("连接ID应匹配", "0eb185a6c2964c50be6a8a4bf917c2c9", result.getConnectionId());
+        Assert.assertEquals("连接ID应匹配", testConnectionId, result.getConnectionId());
         Assert.assertEquals("连接超时时间应匹配", Integer.valueOf(30), result.getConnectTimeout());
         Assert.assertEquals("保活间隔应匹配", Integer.valueOf(60), result.getKeepaliveInterval());
 

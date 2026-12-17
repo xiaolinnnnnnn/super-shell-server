@@ -6,7 +6,7 @@ import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.service.armory.catalog.AgentCatalog;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
-import com.xiaolin.domain.agent.service.armory.matter.session.factory.CustomRunnerFactory;
+import com.xiaolin.domain.agent.service.armory.matter.custom4adk.factory.CustomRunnerFactory;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
@@ -58,8 +58,8 @@ public class RunnerNode extends AbstractArmorySupport {
                 .agentName(agentName)
                 .agentDesc(agentDesc)
                 .runner(runner)
-                // 透传 Agent 的 API 配置与模型名，供意图识别等旁路能力复用（见 AiAgentRegisterVO）。这样就都统一了，都用一套LLM配置
-                .openAiApi(dynamicContext.getOpenAiApi())
+                // 透传 Agent 的 API 配置与模型名，供意图识别等旁路能力复用
+                .llmApi(dynamicContext.getLlmApi())
                 .chatModelName(aiAgentConfigTableVO.getModule().getChatModel().getModel())
                 .build();
 

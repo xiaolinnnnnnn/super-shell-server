@@ -1,5 +1,6 @@
 package com.xiaolin.domain.agent.service.intent;
 
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import com.xiaolin.domain.agent.model.valobj.intent.ConversationContextVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentHistoryEntryVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
@@ -43,6 +44,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class ContextTracker {
 
+    /** 意图最大数量，滑动窗口实现 */
     private static final int WINDOW_SIZE = 10;
     /** 会话上下文最大存活数量上限 */
     private static final int MAX_SESSIONS = 500;
@@ -174,7 +176,7 @@ public class ContextTracker {
      * 获取会话当前任务状态。
      * <p>
      * 任务态包含当前进行中的意图、步骤索引及完成标志，供分类器判断是否应返回
-     * {@link com.xiaolin.domain.agent.model.valobj.intent.IntentTypeEnumVO#CONTINUE}。
+     * {@link IntentTypeEnumVO#CONTINUE}。
      *
      * @param sessionId 会话 ID
      * @return 任务状态，若会话无任务态则返回 null

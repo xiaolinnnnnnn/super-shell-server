@@ -8,10 +8,10 @@ import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.ai.openai.api.OpenAiApi;
+import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
 import org.springframework.stereotype.Service;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 
 @Slf4j
 @Service
@@ -27,14 +27,13 @@ public class AiApiNode extends AbstractArmorySupport {
         AiAgentConfigTableVO aiAgentConfigTableVO = requestParameter.getAiAgentConfigTableVO();
         AiAgentConfigTableVO.Module.AiApi aiApiConfig = aiAgentConfigTableVO.getModule().getAiApi();
 
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl(aiApiConfig.getBaseUrl())
+        LlmApiVO llmApi = LlmApiVO.builder()
+                .baseUrl(normalizeBaseUrl(aiApiConfig.getBaseUrl(),
+                        aiApiConfig.getCompletionsPath()))
                 .apiKey(aiApiConfig.getApiKey())
-                .completionsPath(StringUtils.isNotBlank(aiApiConfig.getCompletionsPath()) ? aiApiConfig.getCompletionsPath() : "v1/chat/completions")
-                .embeddingsPath(StringUtils.isNotBlank(aiApiConfig.getEmbeddingsPath()) ? aiApiConfig.getEmbeddingsPath() : "v1/embeddings")
                 .build();
 
-        dynamicContext.setOpenAiApi(openAiApi);
+        dynamicContext.setLlmApi(llmApi);
 
         return router(requestParameter, dynamicContext);
     }
@@ -44,4 +43,27 @@ public class AiApiNode extends AbstractArmorySupport {
         return chatModelNode;
     }
 
+    /**
+     * 把「渠道地址 + completions 路径」折叠成官方客户端要的 baseUrl。
+     *
+     * <p>OpenAI 官方客户端固定在 baseUrl 后拼 {@code /chat/completions}，
+     * 而 yml 里配置的是 {@code https://api.deepseek.com} + {@code v1/chat/completions}，
+     * 需要把路径前缀（v1）并入 baseUrl，避免请求落到 404。
+     */
+    private String normalizeBaseUrl(String baseUrl, String completionsPath) {
+        if (StringUtils.isBlank(baseUrl)) {
+            return baseUrl;
+        }
+        String trimmed = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        if (StringUtils.isNotBlank(completionsPath)
+                && completionsPath.contains("/")
+                && completionsPath.endsWith("chat/completions")) {
+            String prefix = completionsPath.substring(0, completionsPath.indexOf("chat/completions"));
+            prefix = prefix.startsWith("/") ? prefix : "/" + prefix;
+            if (!prefix.equals("/") && !trimmed.endsWith(prefix)) {
+                return trimmed + prefix;
+            }
+        }
+        return trimmed;
+    }
 }

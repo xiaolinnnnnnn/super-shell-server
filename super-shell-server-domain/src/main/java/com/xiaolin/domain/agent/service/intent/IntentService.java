@@ -2,11 +2,10 @@ package com.xiaolin.domain.agent.service.intent;
 
 import com.xiaolin.domain.agent.model.valobj.intent.ConversationContextVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
-import com.xiaolin.domain.agent.model.valobj.intent.IntentTypeEnumVO;
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import com.xiaolin.domain.agent.model.valobj.intent.TaskStateVO;
 import com.xiaolin.domain.agent.service.intent.classifier.impl.LLMIntentClassifier;
 import com.xiaolin.domain.agent.service.intent.classifier.impl.RuleIntentClassifier;
-import org.springframework.ai.openai.api.OpenAiApi;
 import com.xiaolin.domain.agent.service.IIntentService;
 import org.springframework.stereotype.Service;
 
@@ -250,10 +249,10 @@ public class IntentService implements IIntentService {
 
     /**
      * 工具结果是否暗示当前意图走偏（服务/文件/命令不存在类错误）。
-     * 与 AiCallNode 的失败判定保持一致的特征词集合。
+     * 与 case 层 AICallNode 的失败判定保持一致的特征词集合。
      * <p>
      * 特征词同时覆盖中英文，命中即认为当前意图大概率选错（如 CONFIGURE 找不到配置文件）。
-     * 该判定在两处复用：反馈回路重分类门控、AiCallNode.handleIntentFeedback 成功判定。
+     * 该判定在两处复用：反馈回路重分类门控、AICallNode.handleIntentFeedback 成功判定。
      * <p>
      * 案例：
      * <pre>
@@ -318,12 +317,12 @@ public class IntentService implements IIntentService {
      * 必须在首次调用 {@link #classify} 之前执行，否则 LLM 分类器将降级为 UNKNOWN。
      * 通常由外部装配链路（如 {@code AiCallNode.configure}）调用。
      *
-     * @param openAiApi  Agent 装配链路构建的 OpenAiApi 实例
+     * @param llmApi     Agent 装配链路解析出的渠道配置
      * @param modelName  Agent 配置的模型名（如 "gpt-4"、"claude-3"）
      */
     @Override
-    public void configure(OpenAiApi openAiApi, String modelName) {
-        llmClassifier.configure(openAiApi, modelName);
+    public void configure(com.xiaolin.domain.agent.model.valobj.LlmApiVO llmApi, String modelName) {
+        llmClassifier.configure(llmApi, modelName);
     }
 
     /**

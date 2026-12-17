@@ -2,14 +2,16 @@ package com.xiaolin.test.infrastructure.dao;
 
 import com.xiaolin.infrastructure.dao.ISshConnectionDAO;
 import com.xiaolin.infrastructure.dao.po.SshConnectionPO;
+import com.xiaolin.test.support.TestEnvironment;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.util.List;
 
 /**
@@ -25,14 +27,26 @@ public class SshConnectionDAOTest {
     @Resource
     private ISshConnectionDAO sshConnectionDAO;
 
+    /** 没有本地 MySQL 凭据时跳过，避免 CI 上误报 */
+    @Before
+    public void requireDatabase() {
+        TestEnvironment.assumeDatabase();
+    }
+
     /**
      * 测试：插入SSH连接配置
+     *
+     * <p><b>必须自己清掉插入的行。</b>这里写的是 {@code encrypted=1} + 明文密码——
+     * 这是"假装已加密"的脏数据：一旦留在库里，应用侧
+     * {@code queryConnectionListByUserId} 解密时会直接抛
+     * {@code NegativeArraySizeException}，整个连接列表接口 500。
+     * （排查线上"连接列表打不开"时先查这张表有没有 {@code test-*} 残留。）
      */
     @Test
     public void test_insert() {
-        // 构造测试数据
+        String testConnectionId = "test-insert-" + System.currentTimeMillis();
         SshConnectionPO po = SshConnectionPO.builder()
-                .connectionId("test-insert-" + System.currentTimeMillis())
+                .connectionId(testConnectionId)
                 .connectionName("测试连接-插入")
                 .host("192.168.1.100")
                 .port(22)
@@ -45,12 +59,13 @@ public class SshConnectionDAOTest {
                 .userId("default")
                 .build();
 
-        // 执行插入
-        sshConnectionDAO.insert(po);
-
-        // 验证自增主键已回填
-        Assert.assertNotNull("主键不应为空", po.getId());
-        log.info("测试结果：插入成功，主键ID:{}", po.getId());
+        try {
+            sshConnectionDAO.insert(po);
+            Assert.assertNotNull("主键不应为空", po.getId());
+            log.info("测试结果：插入成功，主键ID:{}", po.getId());
+        } finally {
+            sshConnectionDAO.delete(testConnectionId);
+        }
     }
 
     /**
@@ -75,52 +90,78 @@ public class SshConnectionDAOTest {
                 .build();
         sshConnectionDAO.insert(insertPo);
 
-        // 执行更新
-        SshConnectionPO updatePo = SshConnectionPO.builder()
-                .connectionId(testConnectionId)
-                .connectionName("测试连接-更新后名称")
-                .host("192.168.1.200")
-                .port(2222)
-                .username("updateduser")
-                .authType(2)
-                .password(null)
-                .privateKey("-----BEGIN RSA PRIVATE KEY-----")
-                .encrypted(1)
-                .status(1)
-                .userId("default")
-                .build();
-        sshConnectionDAO.update(updatePo);
+        try {
+            // 执行更新
+            SshConnectionPO updatePo = SshConnectionPO.builder()
+                    .connectionId(testConnectionId)
+                    .connectionName("测试连接-更新后名称")
+                    .host("192.168.1.200")
+                    .port(2222)
+                    .username("updateduser")
+                    .authType(2)
+                    .password(null)
+                    .privateKey("-----BEGIN RSA PRIVATE KEY-----")
+                    .encrypted(1)
+                    .status(1)
+                    .userId("default")
+                    .build();
+            sshConnectionDAO.update(updatePo);
 
-        // 查询验证
-        SshConnectionPO queryResult = sshConnectionDAO.queryByConnectionId(testConnectionId);
-        Assert.assertNotNull("查询结果不应为空", queryResult);
-        Assert.assertEquals("连接名称应已更新", "测试连接-更新后名称", queryResult.getConnectionName());
-        Assert.assertEquals("主机地址应已更新", "192.168.1.200", queryResult.getHost());
-        Assert.assertEquals("端口应已更新", Integer.valueOf(2222), queryResult.getPort());
-        Assert.assertEquals("用户名应已更新", "updateduser", queryResult.getUsername());
-        Assert.assertEquals("认证类型应已更新", Integer.valueOf(2), queryResult.getAuthType());
-        Assert.assertEquals("状态应已更新", Integer.valueOf(1), queryResult.getStatus());
+            // 查询验证
+            SshConnectionPO queryResult = sshConnectionDAO.queryByConnectionId(testConnectionId);
+            Assert.assertNotNull("查询结果不应为空", queryResult);
+            Assert.assertEquals("连接名称应已更新", "测试连接-更新后名称", queryResult.getConnectionName());
+            Assert.assertEquals("主机地址应已更新", "192.168.1.200", queryResult.getHost());
+            Assert.assertEquals("端口应已更新", Integer.valueOf(2222), queryResult.getPort());
+            Assert.assertEquals("用户名应已更新", "updateduser", queryResult.getUsername());
+            Assert.assertEquals("认证类型应已更新", Integer.valueOf(2), queryResult.getAuthType());
+            Assert.assertEquals("状态应已更新", Integer.valueOf(1), queryResult.getStatus());
 
-        log.info("测试结果：更新成功");
+            log.info("测试结果：更新成功");
+        } finally {
+            /* 同上：假凭据留在库里会让连接列表接口解密失败 */
+            sshConnectionDAO.delete(testConnectionId);
+        }
     }
 
     /**
      * 测试：根据连接ID查询配置
+     *
+     * <p>自己插入、自己查、自己清：不依赖库里是否恰好存在某个固定 ID 的种子数据
+     * （原来写死 {@code 0eb185a6...} 并在任何环境都断言"腾讯云服务器-测试机"，
+     * 换台机器必然失败）。
      */
     @Test
     public void test_queryByConnectionId() {
-        // 执行查询（查询数据库已存在的测试数据）
-        SshConnectionPO result = sshConnectionDAO.queryByConnectionId("0eb185a6c2964c50be6a8a4bf917c2c9");
+        String testConnectionId = "test-query-" + System.currentTimeMillis();
+        SshConnectionPO insertPo = SshConnectionPO.builder()
+                .connectionId(testConnectionId)
+                .connectionName("测试连接-查询")
+                .host("192.168.1.101")
+                .port(22)
+                .username("queryuser")
+                .authType(1)
+                .password("testPassword123")
+                .privateKey(null)
+                .encrypted(1)
+                .status(0)
+                .userId("default")
+                .build();
+        sshConnectionDAO.insert(insertPo);
 
-        // 验证结果
-        Assert.assertNotNull("查询结果不应为空", result);
-        Assert.assertEquals("连接ID应匹配", "0eb185a6c2964c50be6a8a4bf917c2c9", result.getConnectionId());
-        Assert.assertEquals("连接名称应匹配", "腾讯云服务器-测试机", result.getConnectionName());
-        Assert.assertEquals("主机地址应匹配", "140.143.183.225", result.getHost());
-        Assert.assertEquals("端口应匹配", Integer.valueOf(22), result.getPort());
-        Assert.assertEquals("用户名应匹配", "ubuntu", result.getUsername());
+        try {
+            SshConnectionPO result = sshConnectionDAO.queryByConnectionId(testConnectionId);
+            Assert.assertNotNull("查询结果不应为空", result);
+            Assert.assertEquals("连接ID应匹配", testConnectionId, result.getConnectionId());
+            Assert.assertEquals("连接名称应匹配", "测试连接-查询", result.getConnectionName());
+            Assert.assertEquals("主机地址应匹配", "192.168.1.101", result.getHost());
+            Assert.assertEquals("端口应匹配", Integer.valueOf(22), result.getPort());
+            Assert.assertEquals("用户名应匹配", "queryuser", result.getUsername());
 
-        log.info("测试结果：查询成功，连接名称:{}, 主机:{}", result.getConnectionName(), result.getHost());
+            log.info("测试结果：查询成功，连接名称:{}, 主机:{}", result.getConnectionName(), result.getHost());
+        } finally {
+            sshConnectionDAO.delete(testConnectionId);
+        }
     }
 
     /**

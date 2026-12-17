@@ -98,6 +98,12 @@ public class DynamicPromptBuilder {
             if (!isEmpty(ctx.getOsInfo())) sb.append("系统: ").append(ctx.getOsInfo()).append("\n");
             if (!isEmpty(ctx.getCurrentUser())) sb.append("用户: ").append(ctx.getCurrentUser()).append("\n");
             if (!isEmpty(ctx.getCurrentDirectory())) sb.append("目录: ").append(ctx.getCurrentDirectory()).append("\n");
+            /*
+             * 这一句是必要的：长期记忆里可能留着「上次终端断开 / 命令失败」的旧记录，
+             * 用户在重连之后提问，模型会拿旧记忆当现状，直接回「没有终端 / 连接已断开」，
+             * 明明终端就在那儿。实时采集到的环境永远优先于历史记忆。
+             */
+            sb.append("（以上为当前实时环境，以此为准；与下方历史记忆冲突时忽略历史记忆）\n");
             hasContent = true;
         }
 

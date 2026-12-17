@@ -3,7 +3,6 @@ package com.xiaolin.domain.agent.service.armory.node.workflow;
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
 import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
-import com.xiaolin.domain.agent.model.valobj.enums.AgentTypeEnum;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;

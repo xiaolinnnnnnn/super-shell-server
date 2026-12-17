@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.springframework.ai.openai.api.OpenAiApi;
+import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
 
 /**
  * Ai Agent 智能体注册值对象
@@ -57,7 +57,7 @@ public class AiAgentRegisterVO {
      * 智能体的 LLM API（与 Runner 共用同一套配置，
      * 供意图识别等旁路能力构建独立 ChatModel，避免单独配置模型）
      */
-    private OpenAiApi openAiApi;
+    private LlmApiVO llmApi;
 
     /**
      * 智能体配置的模型名称（供意图识别复用）

@@ -1,7 +1,7 @@
 package com.xiaolin.test.trigger;
 
 import com.xiaolin.domain.agent.service.IChatService;
-import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
+import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.domain.shell.model.entity.SshConnectionConfigEntity;
 import com.xiaolin.domain.shell.model.entity.SshConnectionEntity;
 import com.xiaolin.domain.shell.model.entity.TerminalSessionEntity;
@@ -11,13 +11,14 @@ import com.xiaolin.domain.shell.service.ISshTerminalService;
 import com.google.adk.events.Event;
 import io.reactivex.rxjava3.core.Flowable;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.Ignore;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.io.InputStream;
 import java.util.Properties;
 import java.util.Scanner;
@@ -35,6 +36,7 @@ import java.util.Scanner;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
+@Ignore("手动集成测试：需要 src/test/resources/ssh-config.local（真实服务器）与真实模型，默认跳过")
 public class SshAgentMvpTest {
 
     // ==================== 配置区：从 ssh-config.local 读取 ==================== https://618.gaga.plus

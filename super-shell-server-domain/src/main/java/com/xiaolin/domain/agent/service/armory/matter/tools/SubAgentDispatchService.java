@@ -2,9 +2,13 @@ package com.xiaolin.domain.agent.service.armory.matter.tools;
 
 import com.xiaolin.domain.agent.model.valobj.dynamic.AgentExecutionContext;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTask;
-import com.xiaolin.domain.agent.model.valobj.dynamic.TaskStatus;
+import com.xiaolin.domain.agent.model.valobj.enums.TaskStatus;
 import com.xiaolin.domain.agent.service.armory.catalog.AgentCatalog;
-import com.xiaolin.domain.agent.service.armory.matter.session.factory.CustomRunnerFactory;
+import com.xiaolin.domain.agent.service.armory.matter.custom4adk.factory.CustomRunnerFactory;
+import com.xiaolin.domain.agent.service.armory.matter.tools.dispatch.SubAgentDispatchTool;
+import com.xiaolin.domain.agent.service.armory.utils.eventbus.ToolEventBus;
+import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
+import com.xiaolin.domain.agent.service.ITurnControlService;
 import com.google.adk.agents.RunConfig;
 import com.google.adk.agents.BaseAgent;
 import com.google.adk.events.Event;
@@ -39,13 +43,17 @@ public class SubAgentDispatchService {
     private final AgentCatalog agentCatalog;
     private final CustomRunnerFactory runnerFactory;
     private final Executor executor;
+    /** 轮次控制服务：父会话取消时子 Agent 不再启动、正在跑的那轮立刻停下 */
+    private final ITurnControlService turnControlService;
 
     public SubAgentDispatchService(AgentCatalog agentCatalog,
                                    CustomRunnerFactory runnerFactory,
-                                   Executor executor) {
+                                   Executor executor,
+                                   ITurnControlService turnControlService) {
         this.agentCatalog = agentCatalog;
         this.runnerFactory = runnerFactory;
         this.executor = executor;
+        this.turnControlService = turnControlService;
     }
 
     /**
@@ -105,22 +113,71 @@ public class SubAgentDispatchService {
 
         // 最大尝试次数 = 首次执行 + 重试次数；maxRetries 做下限保护，避免 LLM 传负数
         int maxAttempts = 1 + Math.max(0, task.getMaxRetries() == null ? 0 : task.getMaxRetries());
+        /** 本轮绑定的子会话 id，finally 里解绑，避免映射表无限增长 */
+        String[] boundSubSession = new String[1];
         try {
             if (context.getTerminalSessionId() != null) {
                 SshExecuteAdkTool.setCurrentTerminalSession(context.getTerminalSessionId());
             }
             for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+                /*
+                 * 父会话被取消：子 Agent 不再启动（下一轮重试也没意义）。
+                 * 正在跑的那一轮由取消信号（ITurnControlService）的父子关联在工具层中断。
+                 */
+                if (turnControlService.isCancelled(context.getParentSessionId())) {
+                    task.setStatus(TaskStatus.FAILED);
+                    task.setError("cancelled by user");
+                    log.info("父会话已取消，停止派发子Agent | agent={} | task={}", task.getAgentName(), task.getTaskId());
+                    return;
+                }
                 task.setAttempts(attempt);
                 try {
                     Runner runner = runnerFactory.create(agent, agent.name(), List.of());
                     Content content = Content.fromParts(Part.fromText(task.getRequest()));
                     RunConfig runConfig = RunConfig.builder().autoCreateSession(true).build();
 
-                    List<Event> events = runner.runAsync("subagent-user", "subagent-" + invocationId + "-" + attempt, content, runConfig)
+                    /*
+                     * 子 Agent 的 Runner 跑在线程池上，ThreadLocal 不可靠：
+                     * 把父会话的终端会话绑到「子会话 id」上，子 Agent 内部的 executeCommand 才拿得到；
+                     * 同时把它的 function_call / function_response 转发回父会话 SSE，
+                     * 前端「执行过程」里才看得到真实工具调用。
+                     */
+                    /*
+                     * 子会话继承父会话的终端绑定与取消信号：
+                     * 父会话取消时，子 Agent 里正在执行的命令也会在 100ms 内停下。
+                     */
+                    String subSessionId = "subagent-" + invocationId + "-" + attempt;
+                    turnControlService.linkChild(subSessionId, context.getParentSessionId());
+                    if (context.getTerminalSessionId() != null) {
+                        SshExecuteAdkTool.bindSession(subSessionId, context.getTerminalSessionId());
+                        boundSubSession[0] = subSessionId;
+                    }
+
+                    boolean[] streamCancelled = new boolean[1];
+                    List<Event> events = runner.runAsync("subagent-user", subSessionId, content, runConfig)
+                            .doOnNext(event -> ToolEventBus.forwardEvent(context.getParentSessionId(), event))
+                            /*
+                             * 用户点「停止」时子 Agent 的模型流要立刻断：takeWhile 返回 false 会
+                             * dispose 上游，ADK 不再产出新事件、不再发起下一次工具调用。
+                             * 否则前端已显示「已终止」，服务器上子 Agent 还在逐字思考。
+                             */
+                            .takeWhile(event -> {
+                                boolean cancelled = turnControlService.isCancelled(subSessionId);
+                                if (cancelled) {
+                                    streamCancelled[0] = true;
+                                }
+                                return !cancelled;
+                            })
                             .timeout(Optional.ofNullable(task.getTimeoutSeconds()).orElse(120), TimeUnit.SECONDS)
                             .toList()
                             .blockingGet();
 
+                    if (streamCancelled[0] || turnControlService.isCancelled(subSessionId)) {
+                        task.setStatus(TaskStatus.FAILED);
+                        task.setError("cancelled by user");
+                        log.info("子Agent被用户中止 | agent={} | task={}", task.getAgentName(), task.getTaskId());
+                        return;
+                    }
                     task.setResult(toResult(events));
                     task.setStatus(TaskStatus.COMPLETED);
                     return;
@@ -138,6 +195,10 @@ public class SubAgentDispatchService {
                 }
             }
         } finally {
+            if (boundSubSession[0] != null) {
+                SshExecuteAdkTool.unbindSession(boundSubSession[0]);
+                turnControlService.unlinkChild(boundSubSession[0]);
+            }
             SshExecuteAdkTool.clearCurrentTerminalSession();
         }
 
@@ -158,12 +219,25 @@ public class SubAgentDispatchService {
      * 拼接事件中全部文本片段作为任务执行结果（取空时返回空串）
      */
     private String toResult(List<Event> events) {
-        return events.isEmpty() ? "" : events.get(events.size() - 1).content()
-                .flatMap(Content::parts)
-                .flatMap(parts -> parts.stream()
-                        .map(part -> part.text().orElse(""))
-                        .reduce((left, right) -> left + right))
-                .orElse("");
+        /*
+         * 从后往前找「最后一条纯文本事件」：
+         * 子 Agent 的最后一帧可能是 function_response（结构化），直接取它的 text 会得到空串，
+         * 甚至把 "Function Response: ..." 这种序列化文本带回父 Agent。
+         */
+        for (int i = events.size() - 1; i >= 0; i -= 1) {
+            Event event = events.get(i);
+            String text = event.content()
+                    .flatMap(Content::parts)
+                    .flatMap(parts -> parts.stream()
+                            .filter(part -> part.functionCall().isEmpty() && part.functionResponse().isEmpty())
+                            .map(part -> part.text().orElse(""))
+                            .reduce((left, right) -> left + right))
+                    .orElse("");
+            if (!text.isBlank()) {
+                return text;
+            }
+        }
+        return "";
     }
 
 }

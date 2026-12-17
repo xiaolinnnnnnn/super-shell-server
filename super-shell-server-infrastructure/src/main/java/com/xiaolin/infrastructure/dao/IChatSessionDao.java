@@ -29,6 +29,38 @@ public interface IChatSessionDao {
     void updateMessageCount(@Param("sessionId") String sessionId);
 
     /**
+     * 更新会话标题（仅当还是默认标题「新会话」时生效，避免覆盖用户重命名）
+     *
+     * @param sessionId 会话 ID
+     * @param title     新标题
+     */
+    void updateTitle(@Param("sessionId") String sessionId, @Param("title") String title);
+
+    /**
+     * 强制更新会话标题（用户手动重命名时使用，不受默认标题限制）
+     *
+     * @param sessionId 会话 ID
+     * @param title     新标题
+     */
+    void updateTitleForced(@Param("sessionId") String sessionId, @Param("title") String title);
+
+    /**
+     * 按主键查询会话（删除会话时需要拿 agentId / userId 去清理 ADK Session）
+     *
+     * @param sessionId 会话 ID
+     * @return 会话记录，不存在返回 null
+     */
+    ChatSessionPO queryById(@Param("sessionId") String sessionId);
+
+    /**
+     * 删除会话元数据
+     *
+     * @param sessionId 会话 ID
+     * @return 影响行数
+     */
+    int deleteById(@Param("sessionId") String sessionId);
+
+    /**
      * 查询用户在某 Agent 下的会话列表（用于前端历史会话列表展示）
      *
      * @param agentId 智能体 ID

@@ -1,33 +1,26 @@
 package com.xiaolin.test.api.agent;
 
+
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.ParallelAgent;
 import com.google.adk.agents.SequentialAgent;
 import com.google.adk.models.springai.SpringAI;
+import com.xiaolin.test.support.DemoChatModel;
+import org.junit.Ignore;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
+/**
+ * 并行 Agent 演示：三个研究子 Agent 并行 + 汇总。
+ * <p>手动脚本：只跑 {@code main}，不参与自动化测试。
+ */
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 public class ParallelAgentTest {
 
     private static final String APP_NAME = "parallel_research_app";
     private static final String USER_ID = "research_user_01";
 
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://apis.itedus.cn")
-                .apiKey(System.getenv("SUPER_SHELL_AI_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model("gpt-4.1")
-                        .build())
-                .build();
+        ChatModel chatModel = DemoChatModel.create("https://apis.itedus.cn", "gpt-4.1", null);
 
         // --- 1. Define Researcher Sub-Agents (to run in parallel) ---
         // Researcher 1: Renewable Energy

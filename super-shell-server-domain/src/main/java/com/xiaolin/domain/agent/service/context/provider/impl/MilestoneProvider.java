@@ -67,9 +67,31 @@ public class MilestoneProvider implements ContextProvider {
     @Override
     public Map<String, Object> provide(String sessionId, String userId, String terminalSessionId, List<Map<String, Object>> messageHistory) {
         Map<String, Object> result = new HashMap<>();
-        List<MilestoneVO> milestoneVOS = milestoneTracker.getRecent(sessionId, 10);
+        /*
+         * 「[USER_CORRECTION] 不要调用任何工具」这类一次性指令会被当成里程碑一直注入。
+         * 用户后来重新接了终端让 AI 干活，模型仍会照着旧指令拒绝动手。
+         * 一次性指令只对当轮有效，不进后续上下文。
+         */
+        List<MilestoneVO> milestoneVOS = milestoneTracker.getRecent(sessionId, 10).stream()
+                .filter(item -> !isTurnScopedInstruction(item.getContent()))
+                .toList();
         result.put("milestoneVOS", milestoneVOS);
         return result;
+    }
+
+    /** 一次性指令特征（与长期记忆的过滤口径保持一致） */
+    private boolean isTurnScopedInstruction(String content) {
+        if (content == null || content.isBlank()) {
+            return false;
+        }
+        return content.contains("只回复")
+                || content.contains("只回答")
+                || content.contains("不要调用")
+                || content.contains("不要使用")
+                || content.contains("不要用")
+                || content.contains("这一次")
+                || content.contains("本次")
+                || content.contains("这一步");
     }
 
 }

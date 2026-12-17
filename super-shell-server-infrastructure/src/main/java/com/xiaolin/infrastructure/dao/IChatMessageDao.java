@@ -29,4 +29,24 @@ public interface IChatMessageDao {
      * @return 消息列表（按 id DESC 排序）
      */
     List<ChatMessagePO> queryRecentBySessionId(@Param("sessionId") String sessionId, @Param("limit") int limit);
+
+    /**
+     * 按会话 ID 分页查询：「比 beforeId 更早」的消息（倒序）
+     *
+     * @param sessionId 会话 ID
+     * @param beforeId  游标（消息主键），为空时等价于取最新一页
+     * @param limit     最大返回条数
+     * @return 消息列表（按 id DESC 排序）
+     */
+    List<ChatMessagePO> queryBySessionIdBefore(@Param("sessionId") String sessionId,
+                                               @Param("beforeId") Long beforeId,
+                                               @Param("limit") int limit);
+
+    /**
+     * 删除某会话的全部消息（删除会话时级联清理）
+     *
+     * @param sessionId 会话 ID
+     * @return 影响行数
+     */
+    int deleteBySessionId(@Param("sessionId") String sessionId);
 }

@@ -1,5 +1,6 @@
 package com.xiaolin.test.api.tool.mcp;
 
+
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import dev.langchain4j.service.AiServices;
@@ -9,6 +10,7 @@ import io.modelcontextprotocol.client.transport.HttpClientSseClientTransport;
 import lombok.extern.slf4j.Slf4j;
 
 import java.time.Duration;
+import org.junit.Ignore;
 
 /**
  * LangChain4j
@@ -19,6 +21,7 @@ import java.time.Duration;
  * @author xiaolin
  */
 @Slf4j
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 public class LangChain4jToolTest {
 
     interface Assistant {
@@ -50,7 +53,7 @@ public class LangChain4jToolTest {
 
         // 自己申请 api_key
         HttpClientSseClientTransport sseClientTransport = HttpClientSseClientTransport.builder("http://appbuilder.baidu.com/v2/ai_search/mcp/")
-                .sseEndpoint("sse?api_key=bce-v3/ALTAK-JFZXXLpfxhAutDQvJ32Ei/4492c1879b8c2f0df4612ef5b4a52df1c1fba9f7")
+                .sseEndpoint("sse?api_key=bce-v3/ALTAK-xxx")
                 .build();
 
         McpSyncClient mcpSyncClient = McpClient.sync(sseClientTransport).requestTimeout(Duration.ofMinutes(360)).build();

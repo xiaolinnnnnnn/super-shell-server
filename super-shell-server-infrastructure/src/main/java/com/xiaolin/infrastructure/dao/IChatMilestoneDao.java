@@ -29,4 +29,12 @@ public interface IChatMilestoneDao {
      * @return 里程碑列表（按 id DESC 排序）
      */
     List<ChatMilestonePO> queryRecentBySessionId(@Param("sessionId") String sessionId, @Param("limit") int limit);
+
+    /**
+     * 删除某会话的全部里程碑（删除会话时级联清理）
+     *
+     * @param sessionId 会话 ID
+     * @return 影响行数
+     */
+    int deleteBySessionId(@Param("sessionId") String sessionId);
 }

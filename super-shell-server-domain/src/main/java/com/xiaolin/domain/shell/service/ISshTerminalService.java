@@ -1,6 +1,10 @@
 package com.xiaolin.domain.shell.service;
 
 import com.xiaolin.domain.shell.model.entity.TerminalSessionEntity;
+import com.xiaolin.domain.shell.model.valobj.TerminalReadResultVO;
+import com.xiaolin.domain.shell.model.valobj.TerminalSessionVO;
+
+import java.util.List;
 
 /**
  * SSH终端领域服务接口
@@ -28,6 +32,13 @@ public interface ISshTerminalService {
      * @return 命令执行后的终端输出
      */
     String executeCommand(String sessionId, String command);
+
+    /**
+     * 执行命令并等待输出，支持中途放弃（AI 工具在用户取消时用）。
+     *
+     * @param abort 返回 true 时立即返回已收到的部分输出
+     */
+    String executeCommand(String sessionId, String command, java.util.function.BooleanSupplier abort);
 
     /**
      * 调整终端大小
@@ -77,4 +88,21 @@ public interface ISshTerminalService {
      */
     void writeTerminal(String sessionId, String input);
 
+
+    /**
+     * 按游标增量读取终端输出（cursor 传 0 表示从头读）
+     */
+    TerminalReadResultVO readTerminal(String sessionId, long cursor);
+
+    /**
+     * 关闭某个连接下的全部终端会话
+     *
+     * @return 关闭数量
+     */
+    int closeTerminalsByConnection(String connectionId);
+
+    /**
+     * 列出当前存活的终端会话
+     */
+    List<TerminalSessionVO> listTerminalSessions();
 }

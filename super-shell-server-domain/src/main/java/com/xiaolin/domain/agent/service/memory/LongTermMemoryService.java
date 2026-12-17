@@ -61,7 +61,19 @@ public class LongTermMemoryService implements ILongTermMemoryService {
     private static final String TYPE_TROUBLESHOOTING_CASE = "TROUBLESHOOTING_CASE";
 
     /** 用户偏好检测关键词列表：消息中包含任一词即判定为可能的偏好表达 */
-    private static final List<String> PREFERENCE_HINTS = List.of("以后", "默认", "记住", "优先", "不要", "请用", "习惯", "统一使用");
+    /**
+     * 偏好关键词。
+     *
+     * <p>注意「不要」「请用」以前也在这里，结果「不要调用任何工具」「请用中文回答」这种
+     * **一次性指令**被当成永久偏好写进库，之后每一轮都被召回 ——
+     * 用户重连终端再让 AI 执行命令时，模型会拿旧偏好顶回来（「我不能调用工具」）。
+     * 偏好只收「长期适用」的表达。
+     */
+    private static final List<String> PREFERENCE_HINTS = List.of("以后", "默认", "记住", "优先", "习惯", "统一使用");
+
+    /** 一次性指令特征：命中的消息不进长期偏好，只作为当轮对话内容 */
+    private static final List<String> TURN_SCOPED_HINTS = List.of(
+            "只回复", "只回答", "不要调用", "不要使用", "不要用", "这一次", "本次", "这一步", "暂时");
 
     /** 通用软件版本正则：匹配 "nginx version: 1.24.0"、"mysql Ver 8.0.42" 等格式 */
     private static final Pattern VERSION_PATTERN = Pattern.compile("(?i)(nginx|redis|mysql|postgres|docker|java)[^\\n]{0,40}(version|ver|版本)[:= ]+([\\w.\\-]+)");
@@ -96,6 +108,11 @@ public class LongTermMemoryService implements ILongTermMemoryService {
         String normalized = normalize(message);
         boolean looksLikePreference = PREFERENCE_HINTS.stream().anyMatch(normalized::contains);
         if (!looksLikePreference) {
+            return;
+        }
+        // 一次性指令（「只回复两个字」「不要调用任何工具」）不是偏好，写进去会污染后续所有轮次
+        if (TURN_SCOPED_HINTS.stream().anyMatch(normalized::contains)) {
+            log.debug("跳过一次性指令，不作为长期偏好 message={}", truncate(message, 60));
             return;
         }
 
@@ -235,11 +252,11 @@ public class LongTermMemoryService implements ILongTermMemoryService {
     /**
      * {@inheritDoc}
      * <p>
-     * 用户消息落库（仅首轮）+ 偏好记忆提取，case 层统一入口。
+     * 用户消息落库（仅首步）+ 偏好记忆提取，case 层统一入口。
      */
     @Override
-    public void saveUserMessage(String userId, String sessionId, String message, String intentLabel, boolean firstRound) {
-        if (firstRound && !isBlank(sessionId) && !isBlank(message)) {
+    public void saveUserMessage(String userId, String sessionId, String message, String intentLabel, boolean firstStep) {
+        if (firstStep && !isBlank(sessionId) && !isBlank(message)) {
             try {
                 chatHistoryRepository.saveMessage(ChatMessageEntity.builder()
                         .sessionId(sessionId)
@@ -250,6 +267,12 @@ public class LongTermMemoryService implements ILongTermMemoryService {
                         .build());
             } catch (Exception e) {
                 log.warn("保存用户消息落库失败 sessionId={}", sessionId, e);
+            }
+            // 首条用户消息顺手当会话标题，历史列表才看得懂（SQL 里限定只改默认标题）
+            try {
+                chatHistoryRepository.updateSessionTitle(sessionId, message);
+            } catch (Exception e) {
+                log.warn("更新会话标题失败 sessionId={}", sessionId, e);
             }
         }
         recordUserMessage(userId, sessionId, message, intentLabel);
@@ -369,8 +392,40 @@ public class LongTermMemoryService implements ILongTermMemoryService {
         }
 
         return memories.stream()
+                /*
+                 * 过滤「瞬时连接状态」类记忆。
+                 *
+                 * 这类记录来自某次工具失败的输出（「SSH 终端会话已关闭」「连接已断开」），
+                 * 一旦进库就会一直被召回：用户重连之后再问一句，模型看到旧记忆就回
+                 * 「当前没有终端 / 连接断了」，明明终端好好的。
+                 * 连接状态属于实时环境（[系统环境] 段落），不该沉淀成长期记忆。
+                 */
+                .filter(memory -> !isTransientConnectivity(memory.getContent()))
+                .filter(memory -> !isTurnScopedInstruction(memory.getContent()))
                 .map(memory -> "- [" + memory.getMemoryType() + "] " + truncate(memory.getContent(), 160))
                 .collect(Collectors.joining("\n"));
+    }
+
+    /** 瞬时连接类描述（这类内容不进提示词，避免覆盖实时环境） */
+    private boolean isTransientConnectivity(String content) {
+        if (content == null || content.isBlank()) {
+            return false;
+        }
+        return content.contains("终端会话已关闭")
+                || content.contains("连接已断开")
+                || content.contains("SSH 会话断开")
+                || content.contains("终端已断开")
+                || content.contains("SSH连接未建立")
+                || content.contains("SSH 终端连接已断开");
+    }
+
+    /** 一次性指令（历史里已经存进来的那些，读的时候也要挡掉） */
+    private boolean isTurnScopedInstruction(String content) {
+        if (content == null || content.isBlank()) {
+            return false;
+        }
+        String normalized = normalize(content);
+        return TURN_SCOPED_HINTS.stream().anyMatch(normalized::contains);
     }
 
     // ==================== 私有工具方法 ====================

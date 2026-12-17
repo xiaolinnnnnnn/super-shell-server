@@ -11,7 +11,7 @@ import java.util.Base64;
 
 /**
  * 密码加解密工具
- * 使用 AES-256-GCM 对称加密，密钥从环境变量或默认值读取
+ * 使用 AES-256-GCM 对称加密，密钥从构造参数 / 环境变量 / 系统属性读取，缺失即报错
  */
 @Slf4j
 public class PasswordEncryptor {
@@ -20,12 +20,11 @@ public class PasswordEncryptor {
     private static final int GCM_IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH = 128;
 
-    /**
-     * 密钥解析优先级：构造参数 > 环境变量 > 系统属性(-D) > 本兜底常量
-     * 兜底常量仅供本地临时调试，正式环境必须由环境变量注入；
-     * 更换密钥会导致历史密文无法解密，切换前需先迁移数据
+    /*
+     * 密钥解析优先级：构造参数 > 环境变量 > 系统属性(-D)。
+     * 不提供内置兜底常量：缺失即报错，避免用源码里公开的常量加密后误以为数据是安全的；
+     * 更换密钥会导致历史密文无法解密，切换前需先迁移数据。
      */
-    private static final String DEFAULT_SECRET_KEY = "SuperShell2026SecretKey!!";
 
     /** 密钥来源标识：环境变量名 / 系统属性名 */
     public static final String SECRET_KEY_NAME = "SUPER_SHELL_SECRET_KEY";
@@ -48,10 +47,9 @@ public class PasswordEncryptor {
             source = "系统属性 -D" + SECRET_KEY_NAME;
         }
         if (key == null || key.isBlank()) {
-            key = DEFAULT_SECRET_KEY;
-            source = "内置兜底常量";
-            log.error("未读取到加密密钥：环境变量与系统属性 {} 均为空，已回退内置兜底密钥（历史密文可能无法解密）。"
-                    + "环境变量在进程启动时读取，修改后需完整重启 IDE；或在 Run Configuration / VM options 中显式配置", SECRET_KEY_NAME);
+            throw new IllegalStateException("未配置加密密钥：请通过环境变量 " + SECRET_KEY_NAME
+                    + " 或 -D" + SECRET_KEY_NAME + " 注入（已移除内置兜底密钥）。"
+                    + "注意环境变量在进程启动时读取，修改后需完整重启 IDE");
         }
         log.info("密码加密密钥已加载，来源：{}，密钥长度：{}", source, key.length());
         // 确保密钥长度为 32 字节（AES-256）

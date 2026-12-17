@@ -1,22 +1,21 @@
 package com.xiaolin.cases.react.node;
 
+import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import com.xiaolin.api.dto.ChatRequestDTO;
 import com.xiaolin.api.dto.ReActResultDTO;
-import com.xiaolin.cases.react.AbstractAIAgentReActSupport;
+import com.xiaolin.cases.react.AbstractAgentReActSupport;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
+import com.xiaolin.cases.react.utils.TerminalSessionBinder;
 import com.xiaolin.domain.agent.model.entity.ChatMessageEntity;
 import com.xiaolin.domain.agent.service.ILongTermMemoryService;
-import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
-import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
 
 /**
  * ReAct Root Node（根节点）
@@ -28,20 +27,42 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 4. 路由到 AiCallNode
  *
  * <p>节点链：
- * RootNode → AiCallNode → ToolCallNode → LoopDecisionNode → UserFeedbackNode
+ * <pre>
+ * RootNode → AiCallNode ─(有工具)→ ToolCallNode ─(有未执行工具)→ AiCallNode
+ *                  |                     |
+ *                  |                    └────（无未执行工具）→ LoopDecisionNode → UserFeedbackNode
+ *                  ──（无工具，本轮结束）──→ LoopDecisionNode → UserFeedbackNode
+ * </pre>
+ * 回环只在「工具调用没有结果」时发生
  *
  * @author xiaolin
  */
 @Slf4j
 @Component("reactRootNode")
-public class RootNode extends AbstractAIAgentReActSupport {
+public class RootNode extends AbstractAgentReActSupport {
+
+    @Resource
+    private AICallNode aiCallNode;
 
     @Resource
     private ILongTermMemoryService longTermMemoryService;
 
+    @Resource
+    private TerminalSessionBinder terminalSessionBinder;
+
+    /**
+     * 默认最大步数。
+     *
+     * <p>护栏而非目标值：ADK 一次 {@code runAsync} 已是完整 ReAct 循环，外侧ReAct正常轮次只有 1 步；
+     * 只有「工具调用没有结果」才会回环。这里留 50 是为了极端情况（ADK 触顶 maxLlmCalls)
+     */
     private static final int DEFAULT_MAX_STEPS = 50;
+
+    /** 整轮工具调用总上限 */
     private static final int DEFAULT_MAX_TOOL_CALLS = 200;
-    private static final int DEFAULT_MAX_TOOL_CALLS_PER_ROUND = 10;
+
+    /** 单步工具调用上限：一个模型回合狂刷工具时立刻停止回环 */
+    private static final int DEFAULT_MAX_TOOL_CALLS_PER_STEP = 10;
 
     @Override
     protected ReActResultDTO doApply(ChatRequestDTO requestParameter, DefaultReActFactory.DynamicContext dynamicContext) throws Exception {
@@ -54,18 +75,9 @@ public class RootNode extends AbstractAIAgentReActSupport {
         String terminalSessionId = requestParameter.getTerminalSessionId();
         String message = requestParameter.getMessage();
 
-        // 2. 解析终端会话：优先取入参，缺省时回退到会话绑定（支持同会话多轮复用）
-        String effectiveTerminalSessionId = terminalSessionId;
-        if (effectiveTerminalSessionId == null || effectiveTerminalSessionId.isEmpty()) {
-            effectiveTerminalSessionId = getTerminalSession(sessionId);
-        }
-        if (effectiveTerminalSessionId != null && !effectiveTerminalSessionId.isEmpty()) {
-            // case 层自身的上下文绑定
-            setCurrentTerminalSession(effectiveTerminalSessionId);
-            bindTerminalSession(sessionId, effectiveTerminalSessionId);
-            // ADK 工具侧绑定：必须落在真正执行链路（调用 runner）的线程上，否则工具取不到终端会话
-            SshExecuteAdkTool.setCurrentTerminalSession(effectiveTerminalSessionId);
-        }
+        // 2. 解析终端会话：优先取入参，缺省时回退到会话绑定（支持同会话多轮复用）。
+        // 三处绑定（ReAct 映射 / ThreadLocal / ADK 工具侧）由 Binder 统一完成。
+        String effectiveTerminalSessionId = terminalSessionBinder.bindInitial(sessionId, terminalSessionId);
 
         // 3. 初始化上下文
         dynamicContext.setSessionId(sessionId);
@@ -76,11 +88,9 @@ public class RootNode extends AbstractAIAgentReActSupport {
         // 记录首轮最干净的原始任务，防止在长对话或前缀注入后被污染
         dynamicContext.setOriginalUserTask(message);
 
-        // 冷启动恢复（2-8 新增）：从 DB 加载最近 50 条历史消息，恢复对话上下文。
-        // 这样即使服务重启，用户之前排查的上下文也能接上，而不是从空开始。
+        // 从 DB 加载最近 50 条历史消息，恢复对话上下文。
         List<Map<String, Object>> history = new ArrayList<>();
-        // 冷启动恢复（2-8 新增）：委托领域服务从 DB 加载最近 50 条历史消息，恢复对话上下文，
-        // case 层不再直接调用仓储层。
+
         List<ChatMessageEntity> recentMessages = longTermMemoryService.getRecentMessages(sessionId, 50);
         for (ChatMessageEntity msg : recentMessages) {
             Map<String, Object> map = new HashMap<>();
@@ -99,7 +109,10 @@ public class RootNode extends AbstractAIAgentReActSupport {
         dynamicContext.setCurrentStep(new AtomicInteger(0));
         dynamicContext.setMaxSteps(DEFAULT_MAX_STEPS);
         dynamicContext.setMaxToolCalls(DEFAULT_MAX_TOOL_CALLS);
-        dynamicContext.setMaxToolCallsPerRound(DEFAULT_MAX_TOOL_CALLS_PER_ROUND);
+        dynamicContext.setMaxToolCallsPerStep(DEFAULT_MAX_TOOL_CALLS_PER_STEP);
+        // 终止原因只在每轮开始时归零
+        dynamicContext.setStopReason(null);
+        dynamicContext.setErrorMessage(null);
 
         // 4. 初始化结果 DTO
         ReActResultDTO result = ReActResultDTO.builder()
@@ -125,7 +138,7 @@ public class RootNode extends AbstractAIAgentReActSupport {
     public StrategyHandler<ChatRequestDTO, DefaultReActFactory.DynamicContext, ReActResultDTO> get(
             ChatRequestDTO requestParameter,
             DefaultReActFactory.DynamicContext dynamicContext) throws Exception {
-        return getBean("reactAiCallNode");
+        return aiCallNode;
     }
 
 }

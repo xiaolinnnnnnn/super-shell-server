@@ -26,4 +26,19 @@
         ORDER BY id DESC
         LIMIT #{limit}
     </select>
+
+    <select id="queryBySessionIdBefore" resultMap="ChatMessageMap">
+        SELECT id, session_id, role, content, tool_name, tool_call_id, priority, token_count, created_at
+        FROM chat_message
+        WHERE session_id = #{sessionId}
+        <if test="beforeId != null">
+            AND id &lt; #{beforeId}
+        </if>
+        ORDER BY id DESC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteBySessionId">
+        DELETE FROM chat_message WHERE session_id = #{sessionId}
+    </delete>
 </mapper>

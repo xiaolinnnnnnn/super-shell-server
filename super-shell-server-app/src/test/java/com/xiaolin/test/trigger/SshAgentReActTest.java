@@ -1,9 +1,9 @@
 package com.xiaolin.test.trigger;
 
 import com.xiaolin.api.dto.ChatRequestDTO;
-import com.xiaolin.cases.IAIAgentReActServiceCase;
+import com.xiaolin.cases.IAgentReActServiceCase;
 import com.xiaolin.domain.agent.service.IChatService;
-import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
+import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.domain.shell.model.entity.SshConnectionConfigEntity;
 import com.xiaolin.domain.shell.model.entity.SshConnectionEntity;
 import com.xiaolin.domain.shell.model.entity.TerminalSessionEntity;
@@ -11,6 +11,7 @@ import com.xiaolin.domain.shell.model.valobj.AuthTypeEnum;
 import com.xiaolin.domain.shell.service.ISshConnectionService;
 import com.xiaolin.domain.shell.service.ISshTerminalService;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.Ignore;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -18,7 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.junit4.SpringRunner;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 
-import javax.annotation.Resource;
+import jakarta.annotation.Resource;
 import java.io.InputStream;
 import java.util.Properties;
 import java.util.Scanner;
@@ -40,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 @RunWith(SpringRunner.class)
 @SpringBootTest
+@Ignore("手动集成测试：需要 src/test/resources/ssh-config.local（真实服务器）与真实模型，默认跳过")
 public class SshAgentReActTest {
 
     // ==================== 配置区：从 ssh-config.local 读取 ==================== https://618.gaga.plus
@@ -84,7 +86,7 @@ public class SshAgentReActTest {
     private IChatService chatService;
 
     @Resource
-    private IAIAgentReActServiceCase reactServiceCase;
+    private IAgentReActServiceCase reactServiceCase;
 
     /** 连接ID（createConnection 后自动生成） */
     private String connectionId;

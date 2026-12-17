@@ -1,12 +1,12 @@
 package com.xiaolin.domain.agent.model.valobj.intent;
 
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
+import java.util.List;
+import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.util.List;
-import java.util.Map;
 
 /**
  * 意图识别结果
@@ -63,7 +63,6 @@ public class IntentResultVO {
      * 候选意图（按置信度降序，不含主意图本身）
      * <p>
      * 当主意图置信度不足时，下游主模型可参考候选意图自行判断，
-     * 而不是被迫接受一个低置信度的硬选结果。
      */
     @Builder.Default
     private List<IntentTypeEnumVO> candidateIntents = List.of();

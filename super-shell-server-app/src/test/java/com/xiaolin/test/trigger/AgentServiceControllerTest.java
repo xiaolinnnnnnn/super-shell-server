@@ -3,9 +3,9 @@ package com.xiaolin.test.trigger;
 import com.xiaolin.api.dto.ChatRequestDTO;
 import com.xiaolin.api.dto.ChatResponseDTO;
 import com.xiaolin.api.response.Response;
-import com.xiaolin.cases.IAIAgentReActServiceCase;
+import com.xiaolin.cases.IAgentReActServiceCase;
 import com.xiaolin.domain.agent.service.IChatService;
-import com.xiaolin.trigger.http.AgentServiceController;
+import com.xiaolin.trigger.http.AgentController;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
 import org.junit.Before;
@@ -36,15 +36,15 @@ import static org.mockito.Mockito.when;
 public class AgentServiceControllerTest {
 
     private IChatService chatService;
-    private IAIAgentReActServiceCase aiAgentReActServiceCase;
-    private AgentServiceController controller;
+    private IAgentReActServiceCase aiAgentReActServiceCase;
+    private AgentController controller;
 
     @Before
     public void setUp() throws Exception {
         chatService = mock(IChatService.class);
-        aiAgentReActServiceCase = mock(IAIAgentReActServiceCase.class);
+        aiAgentReActServiceCase = mock(IAgentReActServiceCase.class);
 
-        controller = new AgentServiceController();
+        controller = new AgentController();
         setField(controller, "chatService", chatService);
         setField(controller, "aiAgentReActServiceCase", aiAgentReActServiceCase);
     }

@@ -28,7 +28,12 @@ public class SshConnectionEntity {
     private String username;
     private AuthTypeEnum authType;
     private String password;
+    /** 私钥文本（落库前由端口解析：路径会被读成内容） */
     private String privateKey;
+    /** 私钥文件路径，仅用于界面回显；不入库列，随私钥一起打包存储 */
+    private String privateKeyPath;
+    /** 私钥口令，未加密的私钥为空 */
+    private String privateKeyPassphrase;
     private Integer encrypted;
     private ConnectionStatusEnum status;
     private String userId;

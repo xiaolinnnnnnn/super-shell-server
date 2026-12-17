@@ -22,4 +22,8 @@
         ORDER BY id DESC
         LIMIT #{limit}
     </select>
+
+    <delete id="deleteBySessionId">
+        DELETE FROM chat_milestone WHERE session_id = #{sessionId}
+    </delete>
 </mapper>

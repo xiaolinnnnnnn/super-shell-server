@@ -1,4 +1,5 @@
 package com.xiaolin.test.api.agent;
+
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.agents.LoopAgent;
 import com.google.adk.agents.SequentialAgent;
@@ -12,15 +13,19 @@ import com.google.adk.tools.ToolContext;
 import com.google.genai.types.Content;
 import com.google.genai.types.Part;
 import io.reactivex.rxjava3.core.Flowable;
+import com.xiaolin.test.support.DemoChatModel;
+import org.junit.Ignore;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 import java.util.Map;
 
 import static com.google.adk.agents.LlmAgent.IncludeContents.NONE;
 
+/**
+ * 循环 Agent 演示：写作 → 评审 → 循环直到通过。
+ * <p>手动脚本：只跑 {@code main}，不参与自动化测试。
+ */
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 public class LoopAgentTest {
 
     private static final String APP_NAME = "IterativeWritingPipeline";
@@ -43,19 +48,7 @@ public class LoopAgentTest {
     }
 
     public static void main(String[] args) {
-        OpenAiApi openAiApi = OpenAiApi.builder()
-                .baseUrl("https://apis.itedus.cn")
-                .apiKey(System.getenv("SUPER_SHELL_AI_API_KEY"))
-                .completionsPath("v1/chat/completions")
-                .embeddingsPath("v1/embeddings")
-                .build();
-
-        ChatModel chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model("gpt-4.1")
-                        .build())
-                .build();
+        ChatModel chatModel = DemoChatModel.create("https://apis.itedus.cn", "gpt-4.1", null);
 
         // STEP 1: Initial Writer Agent (Runs ONCE at the beginning)
         LlmAgent initialWriterAgent =

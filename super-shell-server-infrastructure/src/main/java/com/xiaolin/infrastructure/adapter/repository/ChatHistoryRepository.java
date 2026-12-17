@@ -81,6 +81,20 @@ public class ChatHistoryRepository implements IChatHistoryRepository {
     /**
      * {@inheritDoc}
      * <p>
+     * 只在标题还是默认值「新会话」时更新，条件写在 SQL 里，避免并发覆盖。
+     */
+    @Override
+    public void updateSessionTitle(String sessionId, String title) {
+        if (sessionId == null || sessionId.isBlank() || title == null || title.isBlank()) {
+            return;
+        }
+        String trimmed = title.length() > 30 ? title.substring(0, 30) : title;
+        chatSessionDao.updateTitle(sessionId, trimmed.replaceAll("\s+", " ").trim());
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
      * SQL 层 ORDER BY id DESC LIMIT N 取最近 N 条（倒序），
      * Java 层 Collections.reverse() 转为正序返回。
      * 这样一次 DB 操作就拿到"最近 N 条 + 正序排列"。
@@ -171,6 +185,53 @@ public class ChatHistoryRepository implements IChatHistoryRepository {
     @Override
     public List<ChatMessageEntity> queryMessageList(String sessionId, int limit) {
         return getRecentMessages(sessionId, limit);
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * SQL 按 id DESC + LIMIT 取一页，Java 侧反转成正序返回，前端可直接追加到列表头部。
+     */
+    @Override
+    public List<ChatMessageEntity> queryMessagesBefore(String sessionId, Long beforeId, int limit) {
+        List<ChatMessagePO> pos = chatMessageDao.queryBySessionIdBefore(sessionId, beforeId, limit);
+        if (pos == null || pos.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<ChatMessagePO> ordered = new ArrayList<>(pos);
+        Collections.reverse(ordered);
+        return ordered.stream().map(this::toMessageEntity).collect(Collectors.toList());
+    }
+
+    @Override
+    public ChatSessionEntity querySessionById(String sessionId) {
+        ChatSessionPO po = chatSessionDao.queryById(sessionId);
+        return po == null ? null : toSessionEntity(po);
+    }
+
+    @Override
+    public void renameSession(String sessionId, String title) {
+        if (sessionId == null || sessionId.isBlank() || title == null || title.isBlank()) {
+            return;
+        }
+        String trimmed = title.length() > 30 ? title.substring(0, 30) : title;
+        chatSessionDao.updateTitleForced(sessionId, trimmed.replaceAll("\s+", " ").trim());
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * 顺序：消息 → 里程碑 → 会话本体。外键/索引层面没有强约束，
+     * 先删子记录可以保证中途失败时不会留下「孤儿消息」。
+     */
+    @Override
+    public void deleteSessionCascade(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        chatMessageDao.deleteBySessionId(sessionId);
+        chatMilestoneDao.deleteBySessionId(sessionId);
+        chatSessionDao.deleteById(sessionId);
     }
 
     // ==================== PO ↔ Entity 转换 ====================

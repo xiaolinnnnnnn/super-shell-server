@@ -37,8 +37,11 @@ public class SshConnectionRequestDTO {
     /** 密码 */
     private String password;
 
-    /** 私钥内容 */
+    /** 私钥内容，或私钥文件绝对路径（支持 ~ 展开；服务端会读成内容后落库） */
     private String privateKey;
+
+    /** 私钥口令（私钥未加密时为空） */
+    private String privateKeyPassphrase;
 
     /** 用户ID */
     private String userId;

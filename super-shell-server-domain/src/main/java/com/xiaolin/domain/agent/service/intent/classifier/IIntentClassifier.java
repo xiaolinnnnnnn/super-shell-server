@@ -2,7 +2,7 @@ package com.xiaolin.domain.agent.service.intent.classifier;
 
 import com.xiaolin.domain.agent.model.valobj.intent.ConversationContextVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
-import com.xiaolin.domain.agent.model.valobj.intent.IntentTypeEnumVO;
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import com.xiaolin.domain.agent.service.intent.classifier.impl.LLMIntentClassifier;
 import com.xiaolin.domain.agent.service.intent.classifier.impl.RuleIntentClassifier;
 

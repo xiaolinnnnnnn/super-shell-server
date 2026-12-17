@@ -83,6 +83,21 @@ public interface IChatService {
     List<ChatMessageEntity> queryMessageList(String sessionId, int limit);
 
     /**
+     * 按游标分页查询消息（beforeId 为空表示取最新一页）
+     */
+    List<ChatMessageEntity> queryMessagesBefore(String sessionId, Long beforeId, int limit);
+
+    /**
+     * 删除会话：级联清理消息 / 里程碑 / ADK Session / 终端绑定
+     */
+    void deleteSession(String sessionId);
+
+    /**
+     * 重命名会话
+     */
+    void renameSession(String sessionId, String title);
+
+    /**
      * 处理消息（流式）
      * @param chatCommandEntity 对话命令对象
      * @return 事件流

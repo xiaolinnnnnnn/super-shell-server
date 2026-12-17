@@ -1,5 +1,6 @@
 package com.xiaolin.domain.agent.model.valobj.dynamic;
 
+import com.xiaolin.domain.agent.model.valobj.enums.TaskStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

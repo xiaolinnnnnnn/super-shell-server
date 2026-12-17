@@ -2,15 +2,15 @@ package com.xiaolin.domain.agent.service.intent.classifier.impl;
 
 import com.xiaolin.domain.agent.model.valobj.intent.ConversationContextVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
-import com.xiaolin.domain.agent.model.valobj.intent.IntentTypeEnumVO;
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import com.xiaolin.domain.agent.service.intent.IntentService;
 import com.xiaolin.domain.agent.service.intent.classifier.IIntentClassifier;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
+import com.xiaolin.domain.agent.service.armory.matter.llm.OpenAiChatModelFactory;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.openai.OpenAiChatModel;
-import org.springframework.ai.openai.OpenAiChatOptions;
-import org.springframework.ai.openai.api.OpenAiApi;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -23,8 +23,8 @@ import java.util.stream.Collectors;
  * 当规则分类器置信度不足时，调用独立 LLM（temperature=0.1）进行意图分类。
  * <p>
  * 复用智能体装配链路中 Agent 自己的 API 配置
- * （{@link OpenAiApi} + 模型名），由 {@link IntentService} 在分类前通过
- * {@link #configure(OpenAiApi, String)} 注入。构建的 ChatModel 独立于 Agent
+ * （{@link LlmApiVO} + 模型名），由 {@link IntentService} 在分类前通过
+ * {@link #configure(LlmApiVO, String)} 注入。构建的 ChatModel 独立于 Agent
  * 的主 ChatModel：无工具回调、temperature=0.1，保证意图识别的确定性与隔离性。
  *
  * <p>调用与解析流程：
@@ -60,8 +60,12 @@ public class LLMIntentClassifier implements IIntentClassifier {
     /** 独立 ChatModel 实例（无工具回调、temperature=0.1），由 configure 注入后惰性构建 */
     private volatile ChatModel chatModel;
 
-    /** Agent 装配链路传入的 OpenAiApi（与 Runner 共用一套配置） */
-    private volatile OpenAiApi openAiApi;
+    /** Agent 装配链路传入的渠道配置（与 Runner 共用一套配置） */
+    private volatile LlmApiVO llmApi;
+
+    /** ChatModel 工厂（Spring AI 2.0：官方 OpenAIClient） */
+    @Resource
+    private OpenAiChatModelFactory openAiChatModelFactory;
 
     /** Agent 配置的模型名称（如 "gpt-4"、"claude-3"） */
     private volatile String modelName;
@@ -85,25 +89,21 @@ public class LLMIntentClassifier implements IIntentClassifier {
      *   -> 重建 ChatModel，model="claude-3", temperature=0.1
      * </pre>
      *
-     * @param openAiApi  Agent 装配链路构建的 OpenAiApi
+     * @param llmApi     Agent 装配链路解析出的渠道配置
      * @param modelName  Agent 配置的模型名
      */
-    public synchronized void configure(OpenAiApi openAiApi, String modelName) {
-        if (openAiApi == null || modelName == null || modelName.isBlank()) {
+    public synchronized void configure(LlmApiVO llmApi, String modelName) {
+        if (llmApi == null || modelName == null || modelName.isBlank()) {
             return;
         }
         // 配置未变则不重建
-        if (openAiApi.equals(this.openAiApi) && modelName.equals(this.modelName) && this.chatModel != null) {
+        if (llmApi.equals(this.llmApi) && modelName.equals(this.modelName) && this.chatModel != null) {
             return;
         }
-        this.openAiApi = openAiApi;
+        this.llmApi = llmApi;
         this.modelName = modelName;
-        this.chatModel = OpenAiChatModel.builder()
-                .openAiApi(openAiApi)
-                .defaultOptions(OpenAiChatOptions.builder()
-                        .model(modelName)
-                        .build())
-                .build();
+        /* 意图识别是纯文本往返：不挂工具回调，保持确定性 */
+        this.chatModel = openAiChatModelFactory.create(llmApi, modelName, null, null);
     }
 
     /**
@@ -305,9 +305,12 @@ public class LLMIntentClassifier implements IIntentClassifier {
             }
 
             return IntentResultVO.builder()
-                    .intent(intent).confidence(confidence)
-                    .entities(entities).rawResponse(response)
-                    .candidateIntents(candidates).build();
+                    .intent(intent)
+                    .confidence(confidence)
+                    .entities(entities)
+                    .rawResponse(response)
+                    .candidateIntents(candidates)
+                    .build();
         } catch (Exception e) {
             return IntentResultVO.builder()
                     .intent(IntentTypeEnumVO.UNKNOWN).confidence(0.0)

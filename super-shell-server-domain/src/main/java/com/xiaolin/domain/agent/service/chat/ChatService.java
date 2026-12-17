@@ -10,7 +10,7 @@ import com.xiaolin.domain.agent.model.valobj.properties.AiAgentAutoConfigPropert
 import com.xiaolin.domain.agent.model.valobj.dynamic.AgentExecutionContext;
 import com.xiaolin.domain.agent.service.IChatService;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
-import com.xiaolin.domain.agent.service.armory.matter.tools.SshExecuteAdkTool;
+import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
 import com.google.adk.events.Event;
@@ -72,28 +72,34 @@ public class ChatService implements IChatService {
 
         String appName = aiAgentRegisterVO.getAppName();
         Runner runner = aiAgentRegisterVO.getRunner();
-        String sessionKey = agentId + ":" + userId;
 
-        return userSessions.computeIfAbsent(sessionKey, key -> {
-            Session session = runner.sessionService().createSession(appName, userId)
-                    .blockingGet();
+        /*
+         * 每次调用都必须新建一个会话。
+         *
+         * 历史实现用 userSessions.computeIfAbsent(agentId + ":" + userId) 做了「一个用户一个会话」的缓存，
+         * 结果是前端的每个新对话都指向同一个 ADK Session：
+         *   - 模型永远带着前面所有轮次的历史，问第二句时会「答上一句」；
+         *   - chat_session 只在 JVM 首次调用时落一条，后面的新会话完全没有记录。
+         * 因此这里改成无缓存：一次 create_session = 一个独立 ADK Session + 一条 chat_session 记录。
+         */
+        Session session = runner.sessionService().createSession(appName, userId).blockingGet();
+        String sessionId = session.id();
+        userSessions.put(agentId + ":" + userId, sessionId);
 
-            // 会话元数据落库（2-8 新增）：try-catch 旁路写入，DB 写入失败不影响 ADK Session 创建。
-            // 旁路原则：如果 DB 异常（如表不存在），只是 DB 里没有这条记录，不影响 Agent 正常运行。
-            try {
-                chatHistoryRepository.saveSession(ChatSessionEntity.builder()
-                        .id(session.id())
-                        .agentId(agentId)
-                        .userId(userId)
-                        .title("新会话")
-                        .messageCount(0)
-                        .build());
-            } catch (Exception e) {
-                log.error("保存会话元数据失败 sessionId={}", session.id(), e);
-            }
+        // 会话元数据落库：DB 异常只影响历史列表，不影响 Agent 运行
+        try {
+            chatHistoryRepository.saveSession(ChatSessionEntity.builder()
+                    .id(sessionId)
+                    .agentId(agentId)
+                    .userId(userId)
+                    .title("新会话")
+                    .messageCount(0)
+                    .build());
+        } catch (Exception e) {
+            log.error("保存会话元数据失败 sessionId={}", sessionId, e);
+        }
 
-            return session.id();
-        });
+        return sessionId;
     }
 
     /** 建立/更新业务会话与 SSH 终端会话的绑定关系（供后续消息流式处理时回填） */
@@ -219,6 +225,51 @@ public class ChatService implements IChatService {
     @Override
     public List<ChatMessageEntity> queryMessageList(String sessionId, int limit) {
         return chatHistoryRepository.queryMessageList(sessionId, limit > 0 ? limit : 100);
+    }
+
+    @Override
+    public List<ChatMessageEntity> queryMessagesBefore(String sessionId, Long beforeId, int limit) {
+        return chatHistoryRepository.queryMessagesBefore(sessionId, beforeId, limit > 0 ? limit : 30);
+    }
+
+    /**
+     * 删除会话：先清业务侧数据，再清 ADK 运行时会话与终端绑定。
+     *
+     * <p>顺序很重要——ADK Session 是内存态，若先删库再删 ADK，
+     * 中途异常最多留下一个「没有历史记录的内存会话」，不会出现有库无会话的脏状态。
+     */
+    @Override
+    public void deleteSession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("会话 ID 不能为空");
+        }
+        ChatSessionEntity session = chatHistoryRepository.querySessionById(sessionId);
+        chatHistoryRepository.deleteSessionCascade(sessionId);
+
+        if (session != null) {
+            AiAgentRegisterVO agent = defaultArmoryFactory.getAiAgentRegisterVO(session.getAgentId());
+            if (agent != null && agent.getRunner() != null) {
+                try {
+                    agent.getRunner().sessionService()
+                            .deleteSession(agent.getAppName(), session.getUserId(), sessionId)
+                            .blockingAwait();
+                } catch (Exception e) {
+                    log.warn("清理 ADK 会话失败 sessionId={} error={}", sessionId, e.getMessage());
+                }
+            }
+        }
+        sessionTerminalContext.remove(sessionId);
+        SshExecuteAdkTool.unbindSession(sessionId);
+        log.info("会话已删除 sessionId={}", sessionId);
+    }
+
+    @Override
+    public void renameSession(String sessionId, String title) {
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("会话 ID 不能为空");
+        }
+        chatHistoryRepository.renameSession(sessionId, title);
+        log.info("会话已重命名 sessionId={} title={}", sessionId, title);
     }
 
     @Override

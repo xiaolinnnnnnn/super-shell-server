@@ -1,5 +1,6 @@
 package com.xiaolin.domain.agent.model.valobj.intent;
 
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

@@ -40,6 +40,15 @@ public class SshConnectionResponseDTO {
     /** 是否加密 */
     private Integer encrypted;
 
+    /** 私钥文件路径（用于表单回显；私钥内容不回传前端） */
+    private String privateKeyPath;
+
+    /** 是否已保存私钥（密钥认证时用来提示「已配置，可留空」） */
+    private Boolean hasPrivateKey;
+
+    /** 是否已保存密码（密码认证时用来提示「已配置，可留空」） */
+    private Boolean hasPassword;
+
     /** 用户ID */
     private String userId;
 

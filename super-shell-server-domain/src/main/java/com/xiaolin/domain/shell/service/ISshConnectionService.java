@@ -2,6 +2,7 @@ package com.xiaolin.domain.shell.service;
 
 import com.xiaolin.domain.shell.model.entity.SshConnectionConfigEntity;
 import com.xiaolin.domain.shell.model.entity.SshConnectionEntity;
+import com.xiaolin.domain.shell.model.valobj.SshConnectionProbeVO;
 
 import java.util.List;
 
@@ -62,4 +63,21 @@ public interface ISshConnectionService {
      */
     boolean isConnected(String connectionId);
 
+
+    /**
+     * 用已保存的连接探活（不建立常驻会话、不改连接状态）
+     *
+     * @param connectionId 连接ID
+     * @return 探测结果
+     */
+    SshConnectionProbeVO testConnection(String connectionId);
+
+    /**
+     * 用表单里的参数探活（新建连接前先验证，不必先落库）
+     *
+     * @param entity       连接信息（host / port / username / 认证信息）
+     * @param configEntity 高级配置（connectTimeout / strictHostKeyCheck），可为空
+     * @return 探测结果
+     */
+    SshConnectionProbeVO testConnection(SshConnectionEntity entity, SshConnectionConfigEntity configEntity);
 }

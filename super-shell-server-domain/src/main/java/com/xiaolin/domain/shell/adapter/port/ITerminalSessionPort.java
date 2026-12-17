@@ -1,5 +1,10 @@
 package com.xiaolin.domain.shell.adapter.port;
 
+import com.xiaolin.domain.shell.model.valobj.TerminalReadResultVO;
+import com.xiaolin.domain.shell.model.valobj.TerminalSessionVO;
+
+import java.util.List;
+
 /**
  * 终端会话服务接口
  * 负责管理 SSH 终端会话，包括打开/写入/读取/调整大小/关闭会话
@@ -48,6 +53,15 @@ public interface ITerminalSessionPort {
     String executeCommandAndWait(String sessionId, String command, long timeoutMs);
 
     /**
+     * 执行命令并等待输出稳定，支持中途放弃。
+     *
+     * @param abort 返回 true 时立即停止等待（用户点了「停止」），
+     *              已写入的命令不再等待输出，剩余输出丢弃
+     */
+    String executeCommandAndWait(String sessionId, String command, long timeoutMs,
+                                 java.util.function.BooleanSupplier abort);
+
+    /**
      * 调整终端大小
      *
      * @param sessionId 会话ID
@@ -70,5 +84,27 @@ public interface ITerminalSessionPort {
      * @return 是否存在
      */
     boolean sessionExists(String sessionId);
+
+    /**
+     * 按游标增量读取输出。
+     *
+     * @param sessionId 会话ID
+     * @param cursor    上次拿到的游标，首次传 0
+     * @return 新增输出 + 下一次的游标
+     */
+    TerminalReadResultVO readWithCursor(String sessionId, long cursor);
+
+    /**
+     * 关闭某个连接下的全部终端会话（删除连接 / 更新连接前调用）。
+     *
+     * @param connectionId 连接ID
+     * @return 关闭的会话数量
+     */
+    int closeSessionsByConnection(String connectionId);
+
+    /**
+     * 列出当前存活的终端会话（运维与前端心跳用）。
+     */
+    List<TerminalSessionVO> listSessions();
 
 }

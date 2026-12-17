@@ -1,7 +1,9 @@
 package com.xiaolin.test.api.model;
 
+
 import dev.langchain4j.model.openai.OpenAiChatModel;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.Ignore;
 
 /**
  * LangChain4j
@@ -12,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
  * @author xiaolin
  */
 @Slf4j
+@Ignore("手动演示脚本：只跑 main，不参与自动化测试")
 public class LangChain4jApiTest {
 
     public static void main(String[] args) {

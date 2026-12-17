@@ -3,7 +3,9 @@ package com.xiaolin.domain.agent.service.armory.matter.tools;
 import com.xiaolin.domain.agent.model.valobj.dynamic.AgentExecutionContext;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTask;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTaskPlan;
-import com.xiaolin.domain.agent.model.valobj.dynamic.TaskStatus;
+import com.xiaolin.domain.agent.model.valobj.enums.TaskStatus;
+import com.xiaolin.domain.agent.service.armory.matter.tools.orchestrator.DynamicAgentOrchestrator;
+import com.xiaolin.domain.agent.service.turn.TurnControlService;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -40,7 +42,7 @@ public class DynamicAgentOrchestratorTest {
         private volatile int maxConcurrentObserved = 0;
 
         FakeDispatchService() {
-            super(null, null, Executors.newFixedThreadPool(4));
+            super(null, null, Executors.newFixedThreadPool(4), new TurnControlService());
         }
 
         void onTask(String taskId, Runnable behavior) {

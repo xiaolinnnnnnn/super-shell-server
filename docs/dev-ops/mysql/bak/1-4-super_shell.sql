@@ -53,10 +53,6 @@ CREATE TABLE `ssh_connection` (
 LOCK TABLES `ssh_connection` WRITE;
 /*!40000 ALTER TABLE `ssh_connection` DISABLE KEYS */;
 
-INSERT INTO `ssh_connection` (`id`, `connection_id`, `connection_name`, `host`, `port`, `username`, `auth_type`, `password`, `private_key`, `encrypted`, `status`, `user_id`, `created_at`, `updated_at`, `deleted`)
-VALUES
-	(2,'0eb185a6c2964c50be6a8a4bf917c2c9','腾讯云服务器-测试机','140.143.183.225',22,'ubuntu',1,'nrF53G0MixGWLTWW9oWZTFkHY+OiH/7tlxkHNPyTKOXDVgzDKkKqJShf',NULL,1,1,'default','2026-05-02 11:32:04','2026-05-15 07:24:14',0),
-	(4,'6779824e51c0424fb724a94df114104c','115.190.107.206','115.190.107.206',22,'root',1,'myUlBgwE+R6cmF0ToRfgtGimBMijQ/WPhqOC+9q1th21OepJS9o=',NULL,1,1,'default','2026-05-02 21:19:11','2026-05-13 08:41:19',0);
 
 /*!40000 ALTER TABLE `ssh_connection` ENABLE KEYS */;
 UNLOCK TABLES;

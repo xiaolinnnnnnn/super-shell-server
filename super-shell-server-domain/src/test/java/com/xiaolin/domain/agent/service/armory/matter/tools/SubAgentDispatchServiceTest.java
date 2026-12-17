@@ -2,9 +2,10 @@ package com.xiaolin.domain.agent.service.armory.matter.tools;
 
 import com.xiaolin.domain.agent.model.valobj.dynamic.AgentExecutionContext;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTask;
-import com.xiaolin.domain.agent.model.valobj.dynamic.TaskStatus;
+import com.xiaolin.domain.agent.model.valobj.enums.TaskStatus;
 import com.xiaolin.domain.agent.service.armory.catalog.AgentCatalog;
-import com.xiaolin.domain.agent.service.armory.matter.session.factory.CustomRunnerFactory;
+import com.xiaolin.domain.agent.service.armory.matter.custom4adk.factory.CustomRunnerFactory;
+import com.xiaolin.domain.agent.service.ITurnControlService;
 import com.google.adk.agents.BaseAgent;
 import com.google.adk.events.Event;
 import com.google.adk.runner.Runner;
@@ -56,7 +57,7 @@ public class SubAgentDispatchServiceTest {
         agentCatalog = new AgentCatalog();
         runnerFactory = mock(CustomRunnerFactory.class);
         dispatchService = new SubAgentDispatchService(agentCatalog, runnerFactory,
-                Executors.newFixedThreadPool(4));
+                Executors.newFixedThreadPool(4), mock(ITurnControlService.class));
         context = AgentExecutionContext.builder()
                 .userId("test-user")
                 .agentId("parent-agent")

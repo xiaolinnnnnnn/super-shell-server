@@ -1,8 +1,8 @@
 package com.xiaolin.domain.agent.service;
 
+import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
 import com.xiaolin.domain.agent.model.valobj.intent.TaskStateVO;
-import org.springframework.ai.openai.api.OpenAiApi;
 
 /**
  * 意图识别服务接口
@@ -63,12 +63,12 @@ public interface IIntentService {
     /**
      * 注入智能体的 API 配置，供 LLM 意图分类器复用。
      * <p>
-     * 由调用方（如 AiCallNode）在分类前传入 Agent 装配好的 OpenAiApi 和模型名，
+     * 由调用方（如 AiCallNode）在分类前传入 Agent 装配好的渠道配置和模型名，
      * 使得意图识别不再需要单独配置模型，而是使用各智能体自己的配置。
      *
-     * @param openAiApi Agent 装配链路构建的 OpenAiApi
+     * @param llmApi   Agent 装配链路解析出的渠道配置
      * @param modelName Agent 配置的模型名
      */
-    void configure(OpenAiApi openAiApi, String modelName);
+    void configure(LlmApiVO llmApi, String modelName);
 
 }

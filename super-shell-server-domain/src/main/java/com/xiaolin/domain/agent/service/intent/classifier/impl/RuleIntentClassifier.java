@@ -3,7 +3,7 @@ package com.xiaolin.domain.agent.service.intent.classifier.impl;
 import com.xiaolin.domain.agent.model.valobj.intent.ConversationContextVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentResultVO;
 import com.xiaolin.domain.agent.model.valobj.intent.IntentRuleVO;
-import com.xiaolin.domain.agent.model.valobj.intent.IntentTypeEnumVO;
+import com.xiaolin.domain.agent.model.valobj.enums.IntentTypeEnumVO;
 import com.xiaolin.domain.agent.service.intent.classifier.IIntentClassifier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -103,7 +103,7 @@ public class RuleIntentClassifier implements IIntentClassifier {
     /**
      * "继续"类关键词集合：命中后且去词剩余内容 ≤4 才视为纯 CONTINUE 指令
      */
-    private static final List<String> CONTINUE_KEYWORDS = List.of("继续", "continue", "接着", "往下", "go on");
+    private static final List<String> CONTINUE_KEYWORDS = List.of("继续", "continue", "接着", "往下", "go on", "未完成", "延续");
 
     @Override
     public IntentResultVO classify(String message, ConversationContextVO context) {

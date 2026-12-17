@@ -106,8 +106,7 @@ public class MilestoneTracker {
             }
         }
 
-        // 2. 数据库持久化（2-8 新增）：try-catch 旁路写入，失败不影响主流程。
-        // 旁路写入原则：记忆持久化是"锦上添花"而非"生死攸关"，不能因为 DB 异常导致 Agent 不可用。
+        // 2. 数据库持久化,try-catch 旁路写入，失败不影响主流程，不能因为 DB 异常导致 Agent 不可用。
         try {
             chatHistoryRepository.saveMilestone(sessionId, milestoneVO);
         } catch (Exception e) {
@@ -123,7 +122,7 @@ public class MilestoneTracker {
      * @return 里程碑列表（按时间正序），无数据时返回空列表
      */
     public List<MilestoneVO> getRecent(String sessionId, int limit) {
-        // DB 优先查询（2-8 新增）：重启后从 DB 恢复里程碑数据，保证持久化不丢失。
+        // DB 优先查询：重启后从 DB 恢复里程碑数据，保证持久化不丢失。
         try {
             List<MilestoneVO> recentMilestones = chatHistoryRepository.getRecentMilestones(sessionId, limit);
             if (recentMilestones != null && !recentMilestones.isEmpty()) {

@@ -26,11 +26,15 @@
             <artifactId>super-shell-server-domain</artifactId>
         </dependency>
 
-        <!-- SSH 连接库 -->
+        <!-- SSH 连接库
+             用 mwiede 维护版（与原 com.jcraft:jsch 0.1.54 同包名 com.jcraft.jsch，可直接替换）：
+             原版 0.1.54 只能解析传统 PEM（RSA/DSA/ECDSA），
+             OpenSSH 7.8 之后默认生成的 OPENSSH PRIVATE KEY 格式（含 ed25519）
+             一律报 "invalid privatekey"，这是密钥登录必然失败的第一个原因。 -->
         <dependency>
-            <groupId>com.jcraft</groupId>
+            <groupId>com.github.mwiede</groupId>
             <artifactId>jsch</artifactId>
-            <version>0.1.54</version>
+            <version>0.2.21</version>
         </dependency>
     </dependencies>
 

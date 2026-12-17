@@ -2,6 +2,7 @@ package com.xiaolin.domain.agent.service;
 
 import com.xiaolin.domain.agent.model.entity.ChatMessageEntity;
 import com.xiaolin.domain.agent.model.entity.LongTermMemoryEntity;
+import com.xiaolin.domain.agent.service.context.provider.impl.LongTermMemoryProvider;
 
 import java.util.List;
 
@@ -11,7 +12,7 @@ import java.util.List;
  * 定义从对话流中自动提取结构化记忆、召回相关记忆、构建 Prompt 摘要的能力。
  * 由 {@code LongTermMemoryService} 实现，在 ReAct 循环各阶段被调用：
  * <ul>
- *   <li>{@link AiCallNode} 首轮调用 {@link #recordUserMessage} 提取用户偏好</li>
+ *   <li>{@link AiCallNode} 首步调用 {@link #recordUserMessage} 提取用户偏好</li>
  *   <li>{@link ToolCallNode} 调用 {@link #recordToolObservation} 提取环境/软件/失败信号</li>
  *   <li>{@link AiCallNode} 调用 {@link #recordAssistantConclusion} 提取排查结论</li>
  *   <li>{@link LongTermMemoryProvider} 调用 {@link #buildMemorySummary} 构建注入 Prompt 的摘要</li>
@@ -64,16 +65,15 @@ public interface ILongTermMemoryService {
     /**
      * 保存用户消息并提取用户偏好记忆。
      * <p>
-     * 将用户消息落库（role=user，仅首轮），同时调用 {@link #recordUserMessage} 检测偏好信号。
-     * Case 层通过此方法完成"消息落库 + 长期记忆提取"的闭环，不再直接调用仓储层。
+     * 将用户消息落库（role=user，仅首步），同时调用 {@link #recordUserMessage} 检测偏好信号。
      *
      * @param userId      用户 ID
      * @param sessionId   会话 ID
      * @param message     用户原始消息
      * @param intentLabel 当前意图标签（可为 null）
-     * @param firstRound  是否首轮（首轮才落库 user 消息，避免多轮循环重复写入）
+     * @param firstStep  是否首步（首步才落库 user 消息，避免多步循环重复写入）
      */
-    void saveUserMessage(String userId, String sessionId, String message, String intentLabel, boolean firstRound);
+    void saveUserMessage(String userId, String sessionId, String message, String intentLabel, boolean firstStep);
 
     /**
      * 保存助手回复并提取排查结论记忆。
