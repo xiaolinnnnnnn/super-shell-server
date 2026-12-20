@@ -248,6 +248,23 @@ public class TurnSessionService implements BaseSessionService {
     }
 
     /**
+     * 清理某用户在全部应用下的内存会话与用户级状态（登出 / 切换账号时回收运行态）。
+     *
+     * <p>ADK 会话本身就是运行时缓存：会话与消息已落库，下次对话会由 AdkSessionRestorer 从库里重建，
+     * 所以这里清掉不会丢数据，只是把上一个账号的运行态彻底释放掉。
+     *
+     * @param userId 用户 ID
+     */
+    public void clearUserSessions(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return;
+        }
+        sessions.values().forEach(appSessions -> appSessions.remove(userId));
+        userState.values().forEach(appUserState -> appUserState.remove(userId));
+        log.info("[turn] 已清理用户内存会话 userId={}", userId);
+    }
+
+    /**
      * 列出指定 Session 的事件列表。
      *
      * <p>注意这里返回的是已经过净化、截断、裁剪后的 rawEvents，
@@ -305,7 +322,8 @@ public class TurnSessionService implements BaseSessionService {
         SessionKey key = session.sessionKey();
         TurnSessionEntity snapshot = findSnapshot(key.appName(), key.userId(), key.id());
         if (snapshot == null) {
-            return Single.error(new IllegalStateException("session not found: " + key));
+            log.warn("会话不存在 sessionKey={}", key);
+            return Single.error(new IllegalStateException("会话已失效，请重新发起对话"));
         }
 
         Event normalized = normalizeEvent(event);

@@ -5,7 +5,7 @@ import com.google.adk.agents.LlmAgent;
 import com.google.adk.models.springai.SpringAI;
 import com.google.adk.tools.FunctionTool;
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
@@ -44,7 +44,7 @@ public class AgentNode extends AbstractArmorySupport {
                     .instruction(agentConfig.getInstruction())
                     .outputKey(agentConfig.getOutputKey());
 
-            // 构建 ADK 工具列表 - 注意，这部分也可以提炼到配置文件
+            // 构建 ADK 工具列表 - 注意，这部分可以提炼到配置文件
             List<Object> adkTools = new ArrayList<>();
 
             // 添加 SSH 执行工具（ADK 原生 FunctionTool）

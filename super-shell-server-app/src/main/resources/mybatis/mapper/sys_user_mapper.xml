@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xiaolin.infrastructure.dao.ISysUserDao">
+
+    <resultMap id="SysUserMap" type="com.xiaolin.infrastructure.dao.po.SysUserPO">
+        <id column="id" property="id"/>
+        <result column="user_id" property="userId"/>
+        <result column="username" property="username"/>
+        <result column="password" property="password"/>
+        <result column="nickname" property="nickname"/>
+        <result column="role" property="role"/>
+        <result column="status" property="status"/>
+        <result column="cloud_uid" property="cloudUid"/>
+        <result column="cloud_bound_at" property="cloudBoundAt"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.xiaolin.infrastructure.dao.po.SysUserPO" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_user (user_id, username, password, nickname, role, status, cloud_uid, cloud_bound_at)
+        VALUES (#{userId}, #{username}, #{password}, #{nickname}, #{role}, #{status}, #{cloudUid}, #{cloudBoundAt})
+    </insert>
+
+    <select id="queryByUserId" resultMap="SysUserMap">
+        SELECT id, user_id, username, password, nickname, role, status, cloud_uid, cloud_bound_at, created_at, updated_at
+        FROM sys_user
+        WHERE user_id = #{userId}
+    </select>
+
+    <select id="queryByUsername" resultMap="SysUserMap">
+        SELECT id, user_id, username, password, nickname, role, status, cloud_uid, cloud_bound_at, created_at, updated_at
+        FROM sys_user
+        WHERE LOWER(username) = LOWER(#{username})
+        LIMIT 1
+    </select>
+
+    <select id="queryByCloudUid" resultMap="SysUserMap">
+        SELECT id, user_id, username, password, nickname, role, status, cloud_uid, cloud_bound_at, created_at, updated_at
+        FROM sys_user
+        WHERE cloud_uid = #{cloudUid}
+    </select>
+
+    <select id="queryList" resultMap="SysUserMap">
+        SELECT id, user_id, username, password, nickname, role, status, cloud_uid, cloud_bound_at, created_at, updated_at
+        FROM sys_user
+        ORDER BY id
+    </select>
+
+    <update id="updatePassword">
+        UPDATE sys_user SET password = #{password}, updated_at = CURRENT_TIMESTAMP WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateCloudBinding">
+        UPDATE sys_user
+        SET cloud_uid = #{cloudUid}, cloud_bound_at = #{cloudBoundAt}, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId}
+    </update>
+
+    <update id="updateCloudMirror">
+        UPDATE sys_user
+        SET nickname = #{nickname}, password = #{password}, updated_at = CURRENT_TIMESTAMP
+        WHERE user_id = #{userId}
+    </update>
+
+</mapper>

@@ -12,30 +12,58 @@ thread:
         block-queue-size: 5000
         policy: CallerRunsPolicy
 
-# 数据库配置
-#spring:
-#  datasource:
-#    username: ${SUPER_SHELL_DB_USERNAME:root}
-#    password: ${SUPER_SHELL_DB_PASSWORD}
-#    url: jdbc:mysql://${SUPER_SHELL_DB_HOST:127.0.0.1}:3306/${SUPER_SHELL_DB_NAME:super_shell}?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=UTC&useSSL=true
-#    driver-class-name: com.mysql.cj.jdbc.Driver
-#  hikari:
-#    pool-name: Retail_HikariCP
-#    minimum-idle: 15 #最小空闲连接数量
-#    idle-timeout: 180000 #空闲连接存活最大时间，默认600000（10分钟）
-#    maximum-pool-size: 25 #连接池最大连接数，默认是10
-#    auto-commit: true  #此属性控制从池返回的连接的默认自动提交行为,默认值：true
-#    max-lifetime: 1800000 #此属性控制池中连接的最长生命周期，值0表示无限生命周期，默认1800000即30分钟
-#    connection-timeout: 30000 #数据库连接超时时间,默认30秒，即30000
-#    connection-test-query: SELECT 1
-#  type: com.zaxxer.hikari.HikariDataSource
+# 数据库配置：本地嵌入式 H2 文件库（默认 ./data/db/super_shell.mv.db，可用 SUPER_SHELL_H2_PATH 覆盖）
+spring:
+  config:
+    import:
+      - classpath:agent/ssh-agent.yml
+  datasource:
+    url: jdbc:h2:file:${SUPER_SHELL_H2_PATH:./data/db/super_shell};MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    driver-class-name: org.h2.Driver
+    username: ${SUPER_SHELL_H2_USERNAME:sa}
+    password: ${SUPER_SHELL_H2_PASSWORD:}
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/h2/schema.sql
+      continue-on-error: false
+  hikari:
+    pool-name: Retail_HikariCP
+    minimum-idle: 15
+    idle-timeout: 180000
+    maximum-pool-size: 25
+    auto-commit: true
+    max-lifetime: 1800000
+    connection-timeout: 30000
+    connection-test-query: SELECT 1
+  type: com.zaxxer.hikari.HikariDataSource
 
-#mybatis:
-#  mapper-locations: classpath:/mybatis/mapper/*.xml
-#  config-location:  classpath:/mybatis/config/mybatis-config.xml
+# MyBatis 配置
+mybatis:
+  mapper-locations: classpath:/mybatis/mapper/*.xml
+  config-location: classpath:/mybatis/config/mybatis-config.xml
 
 # 日志
 logging:
   level:
     root: info
   config: classpath:logback-spring.xml
+
+# 登录认证（Sa-Token）
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 2592000
+  active-timeout: -1
+  is-concurrent: true
+  is-share: true
+  token-style: uuid
+  is-log: false
+  is-print: false
+
+# 官网账号中心（本地后端服务端调用，唯一账号权威源）
+super-shell:
+  website:
+    base-url: ${SUPER_SHELL_WEBSITE_BASE_URL:http://127.0.0.1:3001}
+    connect-timeout-ms: ${SUPER_SHELL_WEBSITE_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${SUPER_SHELL_WEBSITE_READ_TIMEOUT_MS:5000}

@@ -1,6 +1,6 @@
 package com.xiaolin.test.infrastructure.dao;
 
-import com.xiaolin.infrastructure.dao.ISshConnectionConfigDAO;
+import com.xiaolin.infrastructure.dao.ISshConnectionConfigDao;
 import com.xiaolin.infrastructure.dao.po.SshConnectionConfigPO;
 import com.xiaolin.test.support.TestEnvironment;
 import lombok.extern.slf4j.Slf4j;
@@ -24,9 +24,9 @@ import jakarta.annotation.Resource;
 public class SshConnectionConfigDAOTest {
 
     @Resource
-    private ISshConnectionConfigDAO sshConnectionConfigDAO;
+    private ISshConnectionConfigDao sshConnectionConfigDAO;
 
-    /** 没有本地 MySQL 凭据时跳过，避免 CI 上误报 */
+    /** 数据库环境前置检查（自动化测试使用内存 H2，无需外部凭据） */
     @Before
     public void requireDatabase() {
         TestEnvironment.assumeDatabase();

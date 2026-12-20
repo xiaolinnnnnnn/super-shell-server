@@ -210,6 +210,21 @@ public class ChatHistoryRepository implements IChatHistoryRepository {
     }
 
     @Override
+    public ChatSessionEntity querySessionByIdAndUserId(String sessionId, String userId) {
+        if (sessionId == null || userId == null) {
+            return null;
+        }
+        ChatSessionPO po = chatSessionDao.queryByIdAndUserId(sessionId, userId);
+        return po == null ? null : toSessionEntity(po);
+    }
+
+    @Override
+    public List<String> querySessionIdsByUserId(String userId) {
+        List<String> ids = chatSessionDao.queryIdsByUserId(userId);
+        return ids == null ? Collections.emptyList() : ids;
+    }
+
+    @Override
     public void renameSession(String sessionId, String title) {
         if (sessionId == null || sessionId.isBlank() || title == null || title.isBlank()) {
             return;

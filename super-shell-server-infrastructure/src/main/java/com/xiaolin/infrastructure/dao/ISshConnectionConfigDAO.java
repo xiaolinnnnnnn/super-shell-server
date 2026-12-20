@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Mapper;
  * @author xiaolin
  */
 @Mapper
-public interface ISshConnectionConfigDAO {
+public interface ISshConnectionConfigDao {
 
     /**
      * 插入或更新SSH连接高级配置

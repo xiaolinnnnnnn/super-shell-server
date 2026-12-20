@@ -25,4 +25,14 @@ public class AiAgentConfigResponseDTO {
      */
     private String agentDesc;
 
+    /**
+     * 当前用户是否已绑定可用模型
+     */
+    private Boolean modelReady;
+
+    /**
+     * 当前用户绑定的模型配置 ID
+     */
+    private Long modelConfigId;
+
 }

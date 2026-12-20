@@ -137,6 +137,12 @@ public class IntentService implements IIntentService {
      */
     @Override
     public IntentResultVO classify(String sessionId, String userId, String message) {
+        return classify(sessionId, userId, message, null, null);
+    }
+
+    @Override
+    public IntentResultVO classify(String sessionId, String userId, String message,
+                                   com.xiaolin.domain.agent.model.valobj.LlmApiVO llmApi, String modelName) {
         // 缓存键：会话 + 消息哈希，5 分钟内同一消息直接复用结果，避免重复分类开销
         String cacheKey = sessionId + ":" + hashMessage(message);
 
@@ -152,7 +158,7 @@ public class IntentService implements IIntentService {
 
         // 连续失败次数过多：跳过规则层，直接 LLM 兜底，门槛放宽
         if (failures >= FAILURE_FALLBACK_THRESHOLD) {
-            IntentResultVO llmResult = llmClassifier.classify(message, context);
+            IntentResultVO llmResult = llmClassifier.classify(message, context, llmApi, modelName);
             finalResult = llmResult.getConfidence() >= 0.3 ? llmResult : toUnknown(llmResult);
         } else {
             // 第1层：规则分类（< 1ms）
@@ -161,7 +167,7 @@ public class IntentService implements IIntentService {
                 finalResult = ruleResult;
             } else {
                 // 第2层：LLM 分类（100-500ms）
-                IntentResultVO llmResult = llmClassifier.classify(message, context);
+                IntentResultVO llmResult = llmClassifier.classify(message, context, llmApi, modelName);
                 finalResult = llmResult.getConfidence() >= 0.5 ? llmResult : ruleResult;
             }
         }
@@ -309,20 +315,6 @@ public class IntentService implements IIntentService {
     @Override
     public void updateTaskState(String sessionId, TaskStateVO taskState) {
         contextTracker.setTaskState(sessionId, taskState);
-    }
-
-    /**
-     * 注入 Agent 的 LLM 配置，供 {@link LLMIntentClassifier} 使用。
-     * <p>
-     * 必须在首次调用 {@link #classify} 之前执行，否则 LLM 分类器将降级为 UNKNOWN。
-     * 通常由外部装配链路（如 {@code AiCallNode.configure}）调用。
-     *
-     * @param llmApi     Agent 装配链路解析出的渠道配置
-     * @param modelName  Agent 配置的模型名（如 "gpt-4"、"claude-3"）
-     */
-    @Override
-    public void configure(com.xiaolin.domain.agent.model.valobj.LlmApiVO llmApi, String modelName) {
-        llmClassifier.configure(llmApi, modelName);
     }
 
     /**

@@ -1,6 +1,6 @@
 package com.xiaolin.domain.agent.service.armory.matter.mcp.client.factory;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.service.armory.matter.mcp.client.TooMcpCreateService;
 import com.xiaolin.domain.agent.service.armory.matter.mcp.client.impl.LocalToolMcpCreateService;
 import com.xiaolin.domain.agent.service.armory.matter.mcp.client.impl.SSEToolMcpCreateService;

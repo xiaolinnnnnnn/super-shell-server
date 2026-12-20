@@ -48,3 +48,4 @@ logs/
 .workbuddy/
 deps.txt
 /.openidea/
+/docs/archive/

@@ -3,6 +3,8 @@ package com.xiaolin.cases.react.utils;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
 import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.domain.shell.service.ISshTerminalService;
+import com.xiaolin.types.enums.ResponseCode;
+import com.xiaolin.types.exception.AppException;
 import jakarta.annotation.Resource;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -23,10 +25,12 @@ import org.springframework.stereotype.Component;
  *
  * <p>三个入口对应三个生命周期点：
  * <ul>
- *   <li>{@link #bindInitial}：RootNode 开轮，取入参或缓存绑定（不校验存活）；</li>
- *   <li>{@link #rebindAlive}：AICallNode 每步重校验存活，失效即解绑（终端可能被闲置回收 / SSH 掉线 / 用户重连换了新终端）；</li>
+ *   <li>{@link #bindInitial}：RootNode 开轮，取入参或缓存绑定，并校验终端归属当前用户；</li>
+ *   <li>{@link #rebindAlive}：AICallNode 每步重校验存活与归属，失效即解绑（终端可能被闲置回收 / SSH 掉线 / 用户重连换了新终端）；</li>
  *   <li>{@link #releaseSession}：UserFeedbackNode 会话收尾，三处一起解绑。</li>
  * </ul>
+ *
+ * @author xiaolin
  */
 @Slf4j
 @Component
@@ -44,13 +48,21 @@ public class TerminalSessionBinder {
     /**
      * 初始化绑定（RootNode）
      *
-     * @return 最终生效的终端会话 ID，可能为 null（没有终端也允许开轮）
+     * <p>入参里显式传入的终端会话必须属于当前用户：不属于当前用户在请求入口按 E0404 拒绝，
+     * 避免拿到他人 terminalSessionId 后在对方终端执行命令/读取输出。
+     *
+     * @return 最终生效的终端会话 ID，可能为 null（没有终端 / 终端失效也允许开轮）
      */
-    public String bindInitial(String sessionId, String requestedTerminalSessionId) {
-        String effective = StringUtils.isNotEmpty(requestedTerminalSessionId)
+    public String bindInitial(String userId, String sessionId, String requestedTerminalSessionId) {
+        boolean explicit = StringUtils.isNotEmpty(requestedTerminalSessionId);
+        String effective = explicit
                 ? requestedTerminalSessionId
                 : SESSION_TERMINAL_MAPPING.get(sessionId);
         if (StringUtils.isEmpty(effective)) {
+            return null;
+        }
+        if (!isOwnedAlive(userId, effective, explicit)) {
+            dropBinding(sessionId);
             return null;
         }
         CURRENT_TERMINAL_SESSION.set(effective);
@@ -61,18 +73,18 @@ public class TerminalSessionBinder {
     }
 
     /**
-     * 步进重绑定（AICallNode 每步）：校验存活，失效即解绑，缺省回退缓存。
+     * 步进重绑定（AICallNode 每步）：校验存活与归属，失效即解绑，缺省回退缓存。
      *
      * <p>失效时按「没有终端」处理，模型会提示用户重连；用户重连后新一轮会带上新 id。
      *
      * @return 最终可用的终端会话 ID，可能为 null
      */
-    public String rebindAlive(DefaultReActFactory.DynamicContext dynamicContext) {
+    public String rebindAlive(String userId, DefaultReActFactory.DynamicContext dynamicContext) {
         String sessionId = dynamicContext.getSessionId();
         String terminalSessionId = dynamicContext.getTerminalSessionId();
 
-        if (StringUtils.isNotBlank(terminalSessionId) && !isAlive(terminalSessionId)) {
-            log.info("[terminal] 终端会话已失效，解绑 sessionId={} terminalSessionId={}",
+        if (StringUtils.isNotBlank(terminalSessionId) && !isOwnedAlive(userId, terminalSessionId, false)) {
+            log.info("[terminal] 终端会话已失效或不属于当前用户，解绑 sessionId={} terminalSessionId={}",
                     sessionId, terminalSessionId);
             dropBinding(sessionId);
             dynamicContext.setTerminalSessionId(null);
@@ -83,8 +95,8 @@ public class TerminalSessionBinder {
         } else {
             // 缓存的终端 id
             terminalSessionId = SESSION_TERMINAL_MAPPING.get(sessionId);
-            if (terminalSessionId != null && !isAlive(terminalSessionId)) {
-                log.info("[terminal] 终端会话已失效，解绑 sessionId={} terminalSessionId={}",
+            if (terminalSessionId != null && !isOwnedAlive(userId, terminalSessionId, false)) {
+                log.info("[terminal] 终端会话已失效或不属于当前用户，解绑 sessionId={} terminalSessionId={}",
                         sessionId, terminalSessionId);
                 dropBinding(sessionId);
                 terminalSessionId = null;
@@ -107,20 +119,28 @@ public class TerminalSessionBinder {
     }
 
     /**
-     * 终端会话是否还活着。
+     * 终端会话是否存活且属于当前用户。
      *
-     * <p>领域服务会同时校验域缓存与基础设施通道，回收/断连后都会返回 false。
-     * 异常按「不可用」处理：宁可少一次工具调用，也不要让模型在死会话上反复重试。
+     * <p>领域服务会校验归属与活跃态；异常按「不可用」处理：
+     * 宁可少一次工具调用，也不要让模型在死会话或他人会话上反复重试。
+     *
+     * @param throwOnForeign 显式入参且终端属于他人时是否抛 E0404（开轮请求拒绝越权，步进重绑定按失效处理）
      */
-    public boolean isAlive(String terminalSessionId) {
-        if (StringUtils.isBlank(terminalSessionId)) {
+    private boolean isOwnedAlive(String userId, String terminalSessionId, boolean throwOnForeign) {
+        if (StringUtils.isBlank(userId) || StringUtils.isBlank(terminalSessionId)) {
             return false;
         }
         try {
-            return sshTerminalService.sessionExists(terminalSessionId);
+            sshTerminalService.getTerminalSession(userId, terminalSessionId);
+            return true;
+        } catch (AppException e) {
+            if (throwOnForeign && ResponseCode.E0404.getCode().equals(e.getCode())) {
+                throw e;
+            }
+            log.warn("[terminal] 终端会话不可用或不属于当前用户 terminalSessionId={}", terminalSessionId);
+            return false;
         } catch (Exception e) {
-            log.warn("[terminal] 校验终端会话失败，按不可用处理 terminalSessionId={} error={}",
-                    terminalSessionId, e.getMessage());
+            log.info("[terminal] 终端会话不存在或已关闭 terminalSessionId={}", terminalSessionId);
             return false;
         }
     }

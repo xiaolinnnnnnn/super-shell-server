@@ -1,6 +1,5 @@
 package com.xiaolin.domain.agent.model.valobj.properties;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 

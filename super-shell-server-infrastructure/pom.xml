@@ -36,6 +36,28 @@
             <artifactId>jsch</artifactId>
             <version>0.2.21</version>
         </dependency>
+
+        <!-- 登录态存储（SaTokenRepository）与角色查询（StpInterfaceImpl）需要 Sa-Token 接口 -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-core</artifactId>
+        </dependency>
+
+        <!-- 登录密码哈希（BCryptPasswordHasher） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+
+        <!-- 官网账号中心客户端（WebsiteAuthClient）：RestClient 与 JSON 解析 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>fastjson</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

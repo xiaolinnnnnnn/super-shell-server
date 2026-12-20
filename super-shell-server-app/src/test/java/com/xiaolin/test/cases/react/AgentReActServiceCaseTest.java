@@ -4,6 +4,7 @@ import com.xiaolin.api.dto.ChatRequestDTO;
 import com.xiaolin.api.dto.ReActResultDTO;
 import com.xiaolin.cases.react.AgentReActServiceCase;
 import com.xiaolin.cases.react.node.RootNode;
+import com.xiaolin.domain.agent.service.IChatService;
 import com.xiaolin.domain.agent.service.turn.TurnControlService;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
@@ -42,6 +43,7 @@ import static org.mockito.Mockito.when;
 public class AgentReActServiceCaseTest {
 
     private RootNode rootNode;
+    private IChatService chatService;
     private TestableReActCase reActCase;
 
     @Before
@@ -55,13 +57,15 @@ public class AgentReActServiceCaseTest {
          * 它只有内存表、没有外部依赖，用例能顺带覆盖 begin/end 与「取消后释放运行槽」。
          */
         setField(reActCase, "turnControlService", new TurnControlService());
+        chatService = mock(IChatService.class);
+        setField(reActCase, "chatService", chatService);
     }
 
     @Test
     public void chat_shouldReturnFinalResponse() throws Exception {
         when(rootNode.apply(any(), any())).thenReturn(buildResult("可疑进程已清理"));
 
-        String content = reActCase.chat(buildRequest());
+        String content = reActCase.chat("user-001", buildRequest());
 
         assertEquals("可疑进程已清理", content);
     }
@@ -71,7 +75,7 @@ public class AgentReActServiceCaseTest {
         when(rootNode.apply(any(), any())).thenReturn(buildResult("  "));
 
         try {
-            reActCase.chat(buildRequest());
+            reActCase.chat("user-001", buildRequest());
             fail("空回复应当抛 AppException");
         } catch (AppException e) {
             assertEquals(ResponseCode.UN_ERROR.getCode(), e.getCode());
@@ -83,11 +87,11 @@ public class AgentReActServiceCaseTest {
         when(rootNode.apply(any(), any())).thenThrow(new IllegalStateException("模型不可用"));
 
         try {
-            reActCase.chat(buildRequest());
+            reActCase.chat("user-001", buildRequest());
             fail("链路异常应当抛 AppException");
         } catch (AppException e) {
             assertEquals(ResponseCode.UN_ERROR.getCode(), e.getCode());
-            assertEquals("模型不可用", e.getInfo());
+            assertEquals("对话执行失败，请稍后重试", e.getInfo());
         }
     }
 
@@ -95,7 +99,7 @@ public class AgentReActServiceCaseTest {
     public void chatStream_shouldCompleteEmitterWhenChainFinished() throws Exception {
         when(rootNode.apply(any(), any())).thenReturn(buildResult("已定位 502 原因"));
 
-        ResponseBodyEmitter emitter = reActCase.chatStream(buildRequest());
+        ResponseBodyEmitter emitter = reActCase.chatStream("user-001", buildRequest());
 
         assertNotNull(emitter);
         assertTrue("流式结束后必须关闭 emitter", reActCase.getEmitter().awaitCompleted(5));
@@ -106,7 +110,7 @@ public class AgentReActServiceCaseTest {
     public void chatStream_shouldReportErrorWhenChainFailed() throws Exception {
         when(rootNode.apply(any(), any())).thenThrow(new IllegalStateException("模型网关超时"));
 
-        reActCase.chatStream(buildRequest());
+        reActCase.chatStream("user-001", buildRequest());
 
         RecordingEmitter emitter = reActCase.getEmitter();
         assertTrue("异常也必须关闭 emitter", emitter.awaitCompleted(5));
@@ -118,7 +122,6 @@ public class AgentReActServiceCaseTest {
     private ChatRequestDTO buildRequest() {
         ChatRequestDTO requestDTO = new ChatRequestDTO();
         requestDTO.setAgentId("100000");
-        requestDTO.setUserId("user-001");
         requestDTO.setSessionId("session-001");
         requestDTO.setMessage("帮我看下 nginx 为什么 502");
         requestDTO.setTerminalSessionId("terminal-001");

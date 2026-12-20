@@ -69,4 +69,14 @@ public interface IChatSessionDao {
      * @return 会话列表
      */
     List<ChatSessionPO> querySessionList(@Param("agentId") String agentId, @Param("userId") String userId, @Param("limit") int limit);
+
+    /**
+     * 按会话 ID + 归属用户查询（归属校验用）
+     */
+    ChatSessionPO queryByIdAndUserId(@Param("sessionId") String sessionId, @Param("userId") String userId);
+
+    /**
+     * 查询某用户全部会话 ID（删除用户时逐个清理）
+     */
+    List<String> queryIdsByUserId(@Param("userId") String userId);
 }

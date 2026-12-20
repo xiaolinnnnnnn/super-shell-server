@@ -13,7 +13,7 @@ import com.xiaolin.domain.agent.model.valobj.intent.TaskStateVO;
  *   <li>反馈回路：{@link #reportFeedback} —— 工具执行后回报，失败可触发重分类</li>
  *   <li>任务态：{@link #getTaskState}/{@link #updateTaskState} —— 支撑 CONTINUE 与多步任务</li>
  * </ol>
- * 配置由调用方通过 {@link #configure} 注入 Agent 的 API，使意图识别复用智能体自己的模型。
+ * 模型配置由调用方在每次 {@link #classify(String, String, String, LlmApiVO, String)} 时显式传入，意图识别复用智能体自己的模型。
  * <p>
  * 除了分类入口外，新增：
  * <ul>
@@ -34,6 +34,18 @@ public interface IIntentService {
      * @return 意图识别结果
      */
     IntentResultVO classify(String sessionId, String userId, String message);
+
+    /**
+     * 对用户消息进行意图分类（显式传入当前请求的模型配置，避免单例共享状态串用户）
+     *
+     * @param sessionId 会话 ID
+     * @param userId    用户 ID
+     * @param message   用户消息
+     * @param llmApi    当前用户智能体装配使用的渠道配置
+     * @param modelName 当前用户智能体装配使用的模型名
+     * @return 意图识别结果
+     */
+    IntentResultVO classify(String sessionId, String userId, String message, LlmApiVO llmApi, String modelName);
 
     /**
      * 反馈回路：下游节点执行工具后回报结果。
@@ -59,16 +71,5 @@ public interface IIntentService {
      * 更新当前会话的任务态
      */
     void updateTaskState(String sessionId, TaskStateVO taskState);
-
-    /**
-     * 注入智能体的 API 配置，供 LLM 意图分类器复用。
-     * <p>
-     * 由调用方（如 AiCallNode）在分类前传入 Agent 装配好的渠道配置和模型名，
-     * 使得意图识别不再需要单独配置模型，而是使用各智能体自己的配置。
-     *
-     * @param llmApi   Agent 装配链路解析出的渠道配置
-     * @param modelName Agent 配置的模型名
-     */
-    void configure(LlmApiVO llmApi, String modelName);
 
 }

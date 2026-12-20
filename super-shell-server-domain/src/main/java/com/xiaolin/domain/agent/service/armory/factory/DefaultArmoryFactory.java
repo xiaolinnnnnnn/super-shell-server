@@ -3,7 +3,7 @@ package com.xiaolin.domain.agent.service.armory.factory;
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import com.google.adk.agents.BaseAgent;
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
 import com.xiaolin.domain.agent.service.armory.node.RootNode;
@@ -53,7 +53,7 @@ public class DefaultArmoryFactory {
             String[] names = applicationContext.getBeanNamesForType(AiAgentRegisterVO.class);
             String available = names == null || names.length == 0 ? "" : String.join(",", names);
             log.warn("智能体未装配 agentId:{}，当前已装配: [{}]", agentId, available);
-            throw new AppException(ResponseCode.E0001.getCode(), "智能体ID不存在：" + agentId + "，当前可用: [" + available + "]");
+            throw new AppException(ResponseCode.E0001.getCode(), ResponseCode.E0001.getInfo());
         }
     }
 

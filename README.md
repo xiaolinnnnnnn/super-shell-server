@@ -21,10 +21,13 @@ SuperShell 是面向 SSH 运维场景的后端服务：管理 SSH 连接、提�
 
 ## 1. 核心能力
 
+- **用户与登录态**：基于 Sa-Token 的用户名 + 密码注册 / 登录 / 登出 / 改密；角色分 `admin` / `user`，管理员可创建、禁用 / 启用、重置密码、删除用户；登录 token 持久化到本地 H2 数据库，后端重启不掉线；所有业务接口需登录，资源按当前登录用户隔离。
+- **用户级模型配置**：每个用户维护自己的模型渠道（名称、API 地址、密钥、模型 ID、补全路径、推理强度），密钥 AES-256-GCM 加密存储、接口只回显掩码；支持连通性测试；未配置模型时智能体不可用。
+- **动态模型装配**：启动只登记 `agent/*.yml` 模板，运行时按「模板 + 当前用户绑定的模型配置」深拷贝并重跑装配链，以 `模板agentId::model::模型配置ID` 注册运行时智能体；改模型配置 / 切换绑定后下一轮对话生效，无需重启。
 - **SSH 连接管理**：连接信息与高级配置（超时 / keepalive / 启动命令 / 压缩 / 主机指纹校验）的增删改查；支持密码与私钥两种认证方式（私钥支持粘贴内容、本机绝对路径、口令）；凭据经 AES-256-GCM 加密后入库；提供不改变连接状态、不落库的连通性探测。
 - **交互式终端**：基于 JSch `ChannelShell` 的 PTY 会话，支持打开、写入、增量读取、调整尺寸、单条命令执行与关闭；前端轮询与 AI 执行输出使用独立缓冲，互不干扰；输出清洗（ANSI 控制符、回显、prompt）与闲置会话回收。
 - **AI 对话**：智能体列表查询、会话创建 / 列表 / 重命名 / 删除、消息分页查询、同步对话与 SSE 流式对话、终止当前轮次；流式事件覆盖思考过程、子智能体派发、文本增量、工具调用与结果、轮次结束与异常。
-- **智能体装配与编排**：应用启动时将 `agent/*.yml` 中的声明装配为 ADK `LlmAgent` + `Runner`，以 `agentId` 为 Bean 名注册；支持单 Agent、Loop / Parallel / Sequential 工作流、子智能体派发与动态任务规划；模型、MCP 工具、Skills 技能书均在 YAML 中声明。
+- **智能体编排**：支持单 Agent、Loop / Parallel / Sequential 工作流、子智能体派发与动态任务规划；MCP 工具、Skills 技能书、多级 Agent 与指令在 YAML 模板中声明。
 - **上下文与记忆**：会话历史组装与裁剪、长期记忆召回、规则 + LLM 双路意图识别、动态 Prompt 与里程碑。
 - **自研 ReAct 引擎**：`case` 层以责任链（根节点 → 模型调用 → 工具调用 → 循环判定 → 用户反馈）驱动对话，`/chat` 与 `/chat_stream` 统一由它承载，并带步数、工具调用数、取消信号等护栏。
 
@@ -39,9 +42,11 @@ SuperShell 是面向 SSH 运维场景的后端服务：管理 SSH 连接、提�
 | Agent 扩展 | google-adk-spring-ai / google-adk-contrib-langchain4j | 1.15.0 / 0.2.0 | ADK 与 Spring AI、LangChain4j 的桥接 |
 | LLM 工具链 | LangChain4j | 1.4.0（BOM） | 由 ADK 扩展间接使用 |
 | 技能书 | spring-ai-agent-utils | 0.4.2 | `SkillsTool`，把 `SKILL.md` 目录变成模型工具 |
+| 认证框架 | Sa-Token | 1.46.0（`sa-token-spring-boot4-starter`） | 登录认证、路由拦截、注解鉴权、踢人下线；自定义 `SaTokenDao` 持久化到 H2 |
+| 密码哈希 | spring-security-crypto | Boot 托管 | `BCryptPasswordEncoder`（只引加密工具，不引 Spring Security 过滤链） |
 | 设计模式脚手架 | xfg-wrench-starter-design-framework | 3.0.0-thin | 树形路由：装配链与 ReAct 引擎（瘦包，仅保留 `cn.bugstack.wrench.**`） |
-| 持久层 | MyBatis Spring Boot Starter | 4.0.1 | DAO / Mapper XML |
-| 数据库 | MySQL | 8.x（驱动 8.0.28） | 连接、会话、消息、记忆 |
+| 持久层 | MyBatis Spring Boot Starter | 4.0.1 | DAO / Mapper XML（SQL 已适配 H2） |
+| 数据库 | H2 | 2.4.240（嵌入式文件库，`MODE=MySQL`） | 本地持久化存储：连接、会话、消息、记忆；随应用打包分发，无需安装数据库 |
 | 连接池 | HikariCP | Spring Boot 托管 | 默认最大 25 连接 |
 | SSH | JSch（mwiede 维护版） | 0.2.21 | `Session` / `ChannelShell`，支持 OpenSSH 新格式与 ed25519 |
 | 工具库 | Guava / Fastjson / commons-lang3 / Lombok | 32.1.3-jre / 2.0.28 / 3.9 / Boot 托管 | 通用能力 |
@@ -59,13 +64,13 @@ SuperShell 是面向 SSH 运维场景的后端服务：管理 SSH 连接、提�
 
 | 模块 | 职责 | 主要内容 |
 | --- | --- | --- |
-| `super-shell-server-api` | 对外接口契约 | `IAgentApi`、`ISshConnectionApi`、`ISshTerminalApi`、16 个 DTO、统一响应 `Response<T>` |
+| `super-shell-server-api` | 对外接口契约 | `IAgentApi`、`ISshConnectionApi`、`ISshTerminalApi`、`IAuthApi`、`IUserApi`、`IModelConfigApi`、`IAgentConfigApi`、DTO、统一响应 `Response<T>` |
 | `super-shell-server-types` | 最底层公共类型 | `ResponseCode`、`AppException`、`Constants` |
-| `super-shell-server-domain` | 领域层（`shell` + `agent` 两个域） | 实体 / 值对象 / 领域服务 / 端口与仓储接口；智能体装配（Armory）、工具、上下文、记忆、意图、Prompt、轮次控制 |
+| `super-shell-server-domain` | 领域层（`shell` + `agent` + `business/admin`） | 实体 / 值对象 / 领域服务 / 端口与仓储接口；用户管理（`domain/business/admin`）；模型配置与运行时智能体装配（`domain/agent/service/model`）；智能体装配（Armory）、工具、上下文、记忆、意图、Prompt、轮次控制 |
 | `super-shell-server-case` | 业务编排层 | 自研 ReAct 引擎（`IAgentReActServiceCase` / `AgentReActServiceCase`、5 个编排节点、事件消费与会话恢复工具） |
-| `super-shell-server-infrastructure` | 基础设施层 | JSch 端口实现、终端会话端口（双缓冲）、Repository、DAO / PO / Mapper、密码加解密、私钥解析 |
-| `super-shell-server-trigger` | 触发器层 | `AgentController`、`SshConnectionController`、`SshTerminalController` |
-| `super-shell-server-app` | 启动与装配 | `Application`、`AiAgentAutoConfig`、线程池与 Guava 配置、`application*.yml`、`agent/*.yml`、`skills/` |
+| `super-shell-server-infrastructure` | 基础设施层 | JSch 端口实现、终端会话端口（双缓冲）、Repository、DAO / PO、密码与密钥加解密及登录态持久化（`security/admin`）、私钥解析 |
+| `super-shell-server-trigger` | 触发器层 | `AgentController`、`SshConnectionController`、`SshTerminalController`、`AuthController`、`UserController`、`ModelConfigController`、`AgentConfigController`、`GlobalExceptionHandler` |
+| `super-shell-server-app` | 启动与装配 | `Application`、`AiAgentAutoConfig`（模板登记与校验）、`SaTokenConfigure`、`UserBootstrapConfig`、线程池与 Guava 配置、`application*.yml`、`mybatis/mapper/*.xml`、`agent/*.yml`、`skills/` |
 
 ### 3.2 依赖方向
 
@@ -105,7 +110,7 @@ super-shell-server/
 ├── super-shell-server-infrastructure/   # 端口实现 / 仓储 / DAO / 安全
 ├── super-shell-server-trigger/          # HTTP 入口
 ├── super-shell-server-app/              # 启动模块（含 Dockerfile 与部署脚本）
-└── docs/                                # dev-ops（SQL / docker / nginx）、draw.io 设计图、prompt
+└── docs/                                # dev-ops（H2 建表脚本 / docker / nginx）、draw.io 设计图、prompt
 ```
 
 ## 4. 接口概览
@@ -116,14 +121,31 @@ super-shell-server/
 { "code": "0000", "info": "成功", "data": {} }
 ```
 
-常用错误码：`0000` 成功、`0001` 未知失败、`0002` 非法参数、`E0001` 智能体 ID 不存在、`E0002` 智能体 MCP 配置不在可加载范围。
+常用错误码：`0000` 成功、`0001` 未知失败、`0002` 非法参数、`E0001` 智能体不可用、`E0004` 尚未配置模型、`E0401` 登录已失效、`E0403` 无权限 / 账号已禁用、`E0404` 资源不存在或无权访问、`E0405` 用户名已存在、`E0406` 原密码不正确。
+
+> 除 `/api/v1/auth/login`、`/api/v1/auth/register` 外，所有接口都需要在请求头携带 `Authorization: Bearer <token>`；未登录或过期返回 HTTP 401，账号禁用 / 无权限返回 HTTP 403，其余业务错误为 HTTP 200 + `Response` 体。
+
+### 4.0 认证与用户（`/api/v1/auth`、`/api/v1/user`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/auth/login` | 登录，返回 `{token, user}` |
+| POST | `/api/v1/auth/register` | 注册（仅 `super-shell.auth.allow-register=true` 时可用） |
+| POST | `/api/v1/auth/logout` | 退出登录 |
+| GET | `/api/v1/auth/me` | 当前登录用户信息 |
+| POST | `/api/v1/auth/change_password` | 修改密码（成功后需重新登录） |
+| GET | `/api/v1/user/list` | 用户列表（仅管理员） |
+| POST | `/api/v1/user/create` | 创建用户（仅管理员） |
+| POST | `/api/v1/user/disable` / `/enable` | 禁用 / 启用用户（仅管理员） |
+| POST | `/api/v1/user/reset_password` | 重置密码（仅管理员） |
+| POST | `/api/v1/user/delete` | 删除用户并级联清理其数据（仅管理员） |
 
 ### 4.1 AI 对话（`/api/v1/`）
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/query_ai_agent_config_list` | 查询已装配的智能体列表 |
-| POST / GET | `/create_session` | 创建会话 |
+| GET | `/query_ai_agent_config_list` | 查询智能体列表（含当前用户 `modelReady` / `modelConfigId`） |
+| POST / GET | `/create_session` | 创建会话（未绑定模型返回 `E0004`） |
 | POST | `/chat` | 同步对话 |
 | POST | `/chat_stream` | SSE 流式对话 |
 | GET | `/session_list` | 历史会话列表 |
@@ -133,6 +155,18 @@ super-shell-server/
 | POST | `/rename_session` | 重命名会话 |
 
 `chat_stream` 事件类型：`thinking`、`sub_agent`、`text`、`tool_call`、`tool_result`、`round_end`、`done`、`error`，另有 15 秒心跳注释帧。
+
+### 4.1.1 模型配置与智能体绑定（`/api/v1/model`、`/api/v1/agent`）
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/model/list` | 当前用户的模型配置列表（密钥掩码返回） |
+| POST | `/api/v1/model/save` | 新增 / 更新模型配置（更新时 `apiKey` 留空保留原值） |
+| POST | `/api/v1/model/delete` | 删除模型配置（被绑定则自动改绑或置空） |
+| POST | `/api/v1/model/reveal` | 查看明文密钥（编辑弹窗回显） |
+| POST | `/api/v1/model/test` | 连通性测试（真实发一次补全请求） |
+| GET | `/api/v1/agent/config` | 当前用户内置智能体 `100000` 的配置与模型就绪状态 |
+| POST | `/api/v1/agent/model` | 切换智能体绑定的模型 |
 
 ### 4.2 SSH 连接（`/api/v1/ssh`）
 
@@ -167,8 +201,8 @@ super-shell-server/
 | --- | --- |
 | JDK | 17 |
 | Maven | 3.6+ |
-| MySQL | 8.x |
-| 大模型网关 | 兼容 OpenAI Chat Completions 协议（默认 DeepSeek） |
+| 数据库 | 无需安装：内置嵌入式 H2（文件库落在 `./data/db/super_shell.mv.db`） |
+| 大模型网关 | 兼容 OpenAI Chat Completions 协议（由用户在「模型配置」中维护） |
 
 ### 5.2 外部配置
 
@@ -176,22 +210,21 @@ super-shell-server/
 
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
-| `SUPER_SHELL_DB_PASSWORD` | 是 | 数据库密码 |
-| `SUPER_SHELL_AI_API_KEY` | 是 | 模型 API Key |
-| `SUPER_SHELL_SECRET_KEY` | 是 | 凭据加密密钥（缺失时启动即报错，无内置兜底） |
-| `SUPER_SHELL_DB_USERNAME` | 否 | 数据库用户名，默认 `root` |
-| `SUPER_SHELL_DB_HOST` / `SUPER_SHELL_DB_PORT` / `SUPER_SHELL_DB_NAME` | 否 | 默认 `127.0.0.1` / `3306` / `super_shell` |
-| `SUPER_SHELL_AI_BASE_URL` | 否 | 模型网关地址，默认 `https://api.deepseek.com` |
+| `SUPER_SHELL_SECRET_KEY` | 是 | 凭据加密密钥（SSH 凭据与模型 API Key 共用；缺失时启动即报错，无内置兜底） |
+| `SUPER_SHELL_ADMIN_INIT_PASSWORD` | 否 | 首次启动创建 `admin` 账号时的初始密码；不配则随机生成并在启动日志打印一次 |
+| `SUPER_SHELL_H2_PATH` | 否 | H2 数据文件路径（不含 `.mv.db` 后缀），默认 `./data/db/super_shell` |
+| `SUPER_SHELL_H2_USERNAME` / `SUPER_SHELL_H2_PASSWORD` | 否 | H2 账号密码，默认 `sa` / 空 |
 
-> `SUPER_SHELL_SECRET_KEY` 直接读取环境变量或 JVM 系统属性（`-D`），更换密钥会导致已入库的密文无法解密。
+> - `SUPER_SHELL_SECRET_KEY` 直接读取环境变量或 JVM 系统属性（`-D`），更换密钥会导致已入库的密文无法解密。
+> - 模型渠道（API 地址 / 密钥 / 模型名 / 推理强度）不再通过环境变量或 yml 配置，改由用户在登录后的「模型配置」中维护；未配置模型时智能体不可用。
+> - 数据库已由 MySQL 替换为嵌入式 H2 文件库，不再需要数据库地址、账号、密码等外部配置。
 
-### 5.3 建库
+### 5.3 数据库初始化与持久化
 
-```bash
-mysql -uroot -p < docs/dev-ops/mysql/sql/super_shell.sql
-```
-
-脚本创建库 `super_shell`（utf8mb4）及 8 张表。
+- 后端启动时自动执行幂等建表脚本 `super-shell-server-app/src/main/resources/db/h2/schema.sql`（与 `docs/dev-ops/h2/schema.sql` 一致），新环境首次启动自动建好 12 张表与索引。
+- 运行数据持久化在 `./data/db/super_shell.mv.db`（H2 MVStore 文件库，进程退出后数据保留；重启后登录态、连接、会话、记忆等全部仍在）。
+- 如需指定其他数据目录，可用 `SUPER_SHELL_H2_PATH` 覆盖；打包发放时建议指向用户可写目录。
+- 原 MySQL 备份脚本保留在 `docs/dev-ops/mysql/sql/super_shell_v1.sql`（仅作历史备份，运行不再依赖 MySQL）。
 
 ### 5.4 启动
 
@@ -200,9 +233,9 @@ mvn clean package -Dmaven.test.skip=true
 java -jar super-shell-server-app/target/super-shell-server.jar
 ```
 
-或在 IDE 中运行 `com.xiaolin.Application`。启动日志出现 `Ai Agent 智能体装配 ...` 表示智能体装配完成。服务地址：`http://127.0.0.1:8091`。
+或在 IDE 中运行 `com.xiaolin.Application`。启动日志出现 `Ai Agent 模板登记完成` 表示智能体模板已就绪；首次启动会创建管理员账号 `admin`（密码见 `SUPER_SHELL_ADMIN_INIT_PASSWORD` 或启动日志）并把存量 `user_id='default'` 数据迁移到该账号。服务地址：`http://127.0.0.1:8091`。
 
-> 打包使用 `-Dmaven.test.skip=true`：`app` 模块的 surefire 配置会执行全部测试，其中包含需要真实数据库、模型密钥或手工输入密码的集成测试。
+> 打包使用 `-Dmaven.test.skip=true`：`app` 模块的 surefire 配置会执行全部测试（含需手工触发的 `@Ignore` 集成测试）。自动化测试默认使用内存 H2（见 `src/test/resources/application-test.yml`），不依赖外部数据库。
 
 ### 5.5 Docker
 
@@ -210,14 +243,14 @@ java -jar super-shell-server-app/target/super-shell-server.jar
 cd super-shell-server-app
 sh build.sh
 docker run -p 8091:8091 \
-  -e SUPER_SHELL_DB_HOST=host.docker.internal \
-  -e SUPER_SHELL_DB_PASSWORD=*** \
-  -e SUPER_SHELL_AI_API_KEY=*** \
+  -v /your/data/path:/app/data \
+  -e SUPER_SHELL_H2_PATH=./data/db/super_shell \
   -e SUPER_SHELL_SECRET_KEY=*** \
+  -e SUPER_SHELL_ADMIN_INIT_PASSWORD=*** \
   system/super-shell-server:1.0
 ```
 
-镜像基于 `openjdk:17-jdk-slim`，时区 `PRC`。编排文件：`docs/dev-ops/docker-compose-app.yml`（应用 + nginx）、`docs/dev-ops/docker-compose-environment.yml`（MySQL / Redis / phpMyAdmin 本地环境）。
+镜像基于 `openjdk:17-jdk-slim`，时区 `PRC`；H2 数据文件位于容器内 `./data/db/`，部署时需挂载卷持久化。编排文件：`docs/dev-ops/docker-compose-app.yml`（应用 + nginx）。
 
 ## 6. 配置说明
 
@@ -231,32 +264,37 @@ docker run -p 8091:8091 \
 | `application-test.yml` | 8091 | 测试环境 |
 | `application-prod.yml` | 8091 | 生产环境 |
 
-关键项：数据源（Hikari，`minimum-idle=15`、`maximum-pool-size=25`）、MyBatis（`classpath:/mybatis/mapper/*.xml`）、日志（`logback-spring.xml`，输出到 `./data/log/`）、业务线程池（核心 20 / 最大 50 / 队列 5000 / `CallerRunsPolicy`）。
+关键项：数据源（嵌入式 H2 文件库，默认 `./data/db/super_shell`，启动自动执行 `db/h2/schema.sql` 建表；Hikari `minimum-idle=15`、`maximum-pool-size=25`）、MyBatis（`classpath:/mybatis/mapper/*.xml`）、日志（`logback-spring.xml`，输出到 `./data/log/`）、业务线程池（核心 20 / 最大 50 / 队列 5000 / `CallerRunsPolicy`）、Sa-Token（请求头 `Authorization: Bearer <token>`，token 有效期 30 天）、注册开关（`super-shell.auth.allow-register`，默认 `false`）。
 
 ### 6.2 智能体配置
 
-智能体声明位于 `super-shell-server-app/src/main/resources/agent/*.yml`，通过 `spring.config.import` 选择加载：
+智能体模板位于 `super-shell-server-app/src/main/resources/agent/*.yml`，通过 `spring.config.import` 选择加载：
 
 | 文件 | 说明 |
 | --- | --- |
-| `ssh-agent.yml` | **SSH 运维主智能体**（`agentId=100000`，同时是装配后的 Bean 名，对话接口传入的 agentId 必须与之一致），父 Agent `sshOperator` + 子 Agent `sshDiagnosisAgent`、`sshChangeAgent` |
+| `ssh-agent.yml` | **SSH 运维主智能体模板**（`agentId=100000`），父 Agent `sshOperator` + 子 Agent `sshDiagnosisAgent`、`sshChangeAgent` |
 | `only-one-agent.yml` / `test-agent.yml` / `demo.yml` / `parallel_research_app.yml` | 单 Agent、测试与并行示例 |
 
-YAML 可配项：模型网关（`base-url`、`api-key`、`completions-path`）、模型与 `reasoning-effort`、MCP 工具（`local` / `sse` / `stdio`）、Skills 技能书、多级 Agent 与 `instruction`、`output-key`、Runner 与插件。
+YAML 可配项：MCP 工具（`local` / `sse` / `stdio`）、Skills 技能书、多级 Agent 与 `instruction`、`output-key`、Runner 与插件。渠道配置（`base-url`、`api-key`、`model`、`reasoning-effort`）已从 YAML 移除，改由用户在「模型配置」中维护；启动时只做模板登记与校验，运行时按当前用户绑定的模型配置动态装配。
 
 ### 6.3 凭据加密
 
 - 算法：AES-256-GCM，密文格式为 `Base64(IV + 密文 + Tag)`
 - 密钥来源优先级：构造参数 > 环境变量 `SUPER_SHELL_SECRET_KEY` > JVM 系统属性 `-DSUPER_SHELL_SECRET_KEY`
 - 三处均未提供时**启动即抛异常**，不再提供内置兜底密钥
-- 私钥的「路径 + 口令 + 内容」会打包后整体加密存储，读取时兼容旧数据
+- 加密对象：SSH 密码、SSH 私钥（「路径 + 口令 + 内容」打包后整体加密）、用户模型配置的 `api_key`
+- 登录密码使用 BCrypt 哈希存储（`infrastructure/security/admin/BCryptPasswordHasher`），不可逆
 
 ## 7. 数据模型
 
-`docs/dev-ops/mysql/sql/super_shell.sql` 定义 8 张表：
+`docs/dev-ops/h2/schema.sql`（应用内同步一份 `super-shell-server-app/src/main/resources/db/h2/schema.sql`）定义 12 张表（H2 兼容模式，索引与约束名在 schema 内全局唯一）：
 
 | 表 | 说明 |
 | --- | --- |
+| `sys_user` | 系统用户（用户名、BCrypt 密码哈希、角色、状态） |
+| `sys_auth_token` | 登录态 token 持久化（Sa-Token 自定义 DAO） |
+| `model_config` | 用户模型渠道配置（API 地址、密钥密文、模型名、补全路径、推理强度） |
+| `agent_config` | 用户智能体配置（本期固定 `agent_id=100000`，`model_config_id` 为模型绑定） |
 | `ssh_connection` | SSH 连接主表（凭据加密存储） |
 | `ssh_connection_config` | 连接扩展配置（超时 / keepalive / 启动命令 / 压缩 / 主机指纹校验） |
 | `chat_session` | 对话会话 |
@@ -270,10 +308,10 @@ YAML 可配项：模型网关（`base-url`、`api-key`、`completions-path`）�
 
 ## 8. 已知限制
 
-1. **只能单进程运行**：终端会话、SSH `Session`、对话运行态全部保存在内存中，多副本部署会因会话不共享而错乱；水平扩展需先把会话外置到 Redis。
-2. **接口未内置鉴权**：服务默认面向本机或受信内网使用，暴露到公网前需自行增加认证与访问控制。
+1. **只能单进程运行**：终端会话、SSH `Session`、对话运行态、运行时智能体 Bean 全部保存在内存中，多副本部署会因会话不共享而错乱；且 H2 为嵌入式文件库，同一数据文件不要被多个进程同时打开（水平扩展需先外置会话与数据库）。
+2. **模型必须由用户配置**：yml 模板不再携带渠道配置，未配置模型时智能体不可用（`E0004`）。
 3. **私钥路径由服务端读取**：密钥认证支持填写本机绝对路径（支持 `~`），服务端会读取该文件；请仅在受信环境使用，或改为只接受上传的私钥内容。
-4. **敏感配置强依赖外部注入**：未提供 `SUPER_SHELL_*`（尤其是数据库密码、模型 Key、加密密钥）时启动或调用会失败，属预期行为。
+4. **敏感配置强依赖外部注入**：未提供 `SUPER_SHELL_SECRET_KEY` 时启动即失败，属预期行为。
 
 ## License
 

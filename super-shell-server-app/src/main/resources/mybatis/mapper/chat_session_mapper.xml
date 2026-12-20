@@ -53,4 +53,14 @@
     <delete id="deleteById">
         DELETE FROM chat_session WHERE id = #{sessionId}
     </delete>
+
+    <select id="queryByIdAndUserId" resultMap="ChatSessionMap">
+        SELECT id, agent_id, user_id, title, message_count, created_at, updated_at
+        FROM chat_session
+        WHERE id = #{sessionId} AND user_id = #{userId}
+    </select>
+
+    <select id="queryIdsByUserId" resultType="java.lang.String">
+        SELECT id FROM chat_session WHERE user_id = #{userId}
+    </select>
 </mapper>

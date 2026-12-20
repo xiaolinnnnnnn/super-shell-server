@@ -264,27 +264,28 @@ public class SshSessionPort implements ISshSessionPort {
                 return "认证失败：用户名或密码不正确";
             }
             if (passphrase != null && !passphrase.isBlank()) {
-                return "认证失败：私钥口令可能不正确，或该公钥未在服务器 authorized_keys 中授权";
+                return "认证失败：私钥口令不正确，或该私钥未被服务器信任";
             }
-            return "认证失败：该公钥未被服务器授权（把公钥追加到 ~/.ssh/authorized_keys 后重试）";
+            return "认证失败：该私钥未被服务器信任，请检查服务器授权配置";
         }
         if (lower.contains("invalid privatekey") || lower.contains("unsupported private key")
                 || lower.contains("failed to parse")) {
-            return "私钥格式无法解析：请确认是 OpenSSH/PEM 私钥原文，且复制时没有丢失内容";
+            return "私钥格式无效，请检查私钥内容是否完整";
         }
         if (lower.contains("invalidkeyexception") || lower.contains("passphrase")
                 || lower.contains("integrity check")) {
             return "私钥口令不正确，或私钥已损坏";
         }
         if (lower.contains("timeout") || lower.contains("timed out")) {
-            return "连接超时：主机不可达或防火墙拦截";
+            return "连接超时，请检查主机地址和网络";
         }
         if (lower.contains("connection refused")) {
-            return "连接被拒绝：端口未开放或 SSH 服务未启动";
+            return "连接被拒绝，请检查端口和 SSH 服务";
         }
         if (lower.contains("unknownhost") || lower.contains("unknown host")) {
-            return "主机地址解析失败";
+            return "主机地址无法解析，请检查主机地址";
         }
-        return "连接失败: " + reason;
+        log.warn("SSH 连接失败（未归类原因）: {}", reason);
+        return "连接失败，请检查主机地址、端口和认证信息";
     }
 }

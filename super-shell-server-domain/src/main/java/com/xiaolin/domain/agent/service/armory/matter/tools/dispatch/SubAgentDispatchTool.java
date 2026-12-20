@@ -16,6 +16,7 @@ import com.google.genai.types.Part;
 import com.google.genai.types.Schema;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Single;
 import lombok.extern.slf4j.Slf4j;
 
@@ -110,7 +111,7 @@ public class SubAgentDispatchTool extends BaseTool {
             SshExecuteAdkTool.bindSession(subSessionId, inheritedTerminal);
         }
 
-        return io.reactivex.rxjava3.core.Flowable
+        return Flowable
                 .defer(() -> runner.runAsync("subagent-user", subSessionId, content, runConfig)
                         .doOnNext(event -> ToolEventBus.forwardEvent(parentSessionId, event))
                         /*
@@ -136,7 +137,7 @@ public class SubAgentDispatchTool extends BaseTool {
                         ? ImmutableMap.<String, Object>of(
                                 "success", false,
                                 "cancelled", true,
-                                "error", "cancelled by user",
+                                "error", "已被用户取消",
                                 "output", "【已取消】用户中止了本轮任务，子智能体没有执行完成。")
                         : toResult(events, invocationId))
                 .onErrorReturn(error -> {

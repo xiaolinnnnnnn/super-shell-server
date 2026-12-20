@@ -36,7 +36,7 @@ public class PlanParser {
             Object tasksObject = root.get("tasks");
             List<Map<String, Object>> rawTasks = objectMapper.convertValue(tasksObject, new TypeReference<>() {});
             if (rawTasks == null || rawTasks.isEmpty()) {
-                throw new IllegalArgumentException("tasks is empty");
+                throw new IllegalArgumentException("任务计划不能为空");
             }
 
             List<DynamicTask> tasks = rawTasks.stream()
@@ -46,10 +46,10 @@ public class PlanParser {
                             task.setTaskId("task-" + UUID.randomUUID());
                         }
                         if (!allowedAgents.contains(task.getAgentName())) {
-                            throw new IllegalArgumentException("agent not allowed: " + task.getAgentName());
+                            throw new IllegalArgumentException("当前不允许使用该智能体");
                         }
                         if (task.getRequest() == null || task.getRequest().isBlank()) {
-                            throw new IllegalArgumentException("task request is blank: " + task.getTaskId());
+                            throw new IllegalArgumentException("任务内容不能为空");
                         }
                     })
                     .toList();
@@ -61,7 +61,7 @@ public class PlanParser {
                     .failFast(Boolean.TRUE.equals(root.get("failFast")))
                     .build();
         } catch (JsonProcessingException | ClassCastException exception) {
-            throw new IllegalArgumentException("invalid agent plan", exception);
+            throw new IllegalArgumentException("任务计划格式有误", exception);
         }
     }
 
@@ -72,7 +72,7 @@ public class PlanParser {
         int start = content.indexOf('{');
         int end = content.lastIndexOf('}');
         if (start < 0 || end <= start) {
-            throw new IllegalArgumentException("plan json not found");
+            throw new IllegalArgumentException("未找到任务计划内容");
         }
         return content.substring(start, end + 1);
     }

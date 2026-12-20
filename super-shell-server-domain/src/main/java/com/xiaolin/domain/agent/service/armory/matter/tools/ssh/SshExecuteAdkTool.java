@@ -202,8 +202,7 @@ public class SshExecuteAdkTool {
                     "success", false,
                     "fatal", true,
                     "terminalDisconnected", true,
-                    "output", "【无法执行】SSH 终端连接已断开（会话 " + terminalSessionId
-                            + " 已关闭或被回收）。请立即停止重试，并告知用户：终端已断开，"
+                    "output", "【无法执行】SSH 终端连接已断开。请立即停止重试，并告知用户："
                             + "在客户端重新连接终端后即可继续。",
                     "command", command
             );
@@ -274,7 +273,7 @@ public class SshExecuteAdkTool {
             log.error("SSH 命令执行异常: session={}, command={}", terminalSessionId, command, e);
             return Map.of(
                     "success", false,
-                    "output", "命令执行异常: " + message,
+                    "output", "命令执行失败，请稍后重试",
                     "command", command
             );
         }

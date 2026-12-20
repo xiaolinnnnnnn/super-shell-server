@@ -115,19 +115,19 @@ public class SshAgentMvpTest {
         log.info("1. 连接记录创建成功 connectionId={}", connectionId);
 
         // 2. 建立 SSH 连接
-        boolean connected = sshConnectionService.connect(connectionId);
+        boolean connected = sshConnectionService.connect(USER_ID, connectionId);
         if (!connected) {
             throw new RuntimeException("SSH 连接失败，请检查 host/port/账号/密码");
         }
         log.info("2. SSH 连接成功 host={}:{}", SSH_HOST, SSH_PORT);
 
         // 3. 打开终端会话
-        TerminalSessionEntity terminal = sshTerminalService.openTerminal(connectionId, 120, 24);
+        TerminalSessionEntity terminal = sshTerminalService.openTerminal(USER_ID, connectionId, 120, 24);
         terminalSessionId = terminal.getSessionId();
         log.info("3. 终端会话已打开 terminalSessionId={}", terminalSessionId);
 
         // 4. 创建 AI 对话会话
-        chatSessionId = chatService.createSession(AGENT_ID, USER_ID);
+        chatSessionId = chatService.createSession(USER_ID, AGENT_ID);
         log.info("4. AI 对话会话已创建 chatSessionId={}", chatSessionId);
 
         // 5. 绑定终端会话到 ThreadLocal（核心！executeCommand 工具从这里取 terminalSessionId）
@@ -230,7 +230,7 @@ public class SshAgentMvpTest {
 
         for (String cmd : commands) {
             System.out.println("\n--- 执行: " + cmd + " ---");
-            String output = sshTerminalService.executeCommand(terminalSessionId, cmd);
+            String output = sshTerminalService.executeCommand(USER_ID, terminalSessionId, cmd);
             System.out.println(output);
         }
     }

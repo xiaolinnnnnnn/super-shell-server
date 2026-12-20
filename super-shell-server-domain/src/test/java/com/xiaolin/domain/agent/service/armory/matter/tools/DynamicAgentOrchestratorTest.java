@@ -161,7 +161,7 @@ public class DynamicAgentOrchestratorTest {
         assertEquals(TaskStatus.FAILED, b.getStatus());
         // 关键断言：c 被显式跳过而非卡在 PENDING，且未被派发执行
         assertEquals(TaskStatus.SKIPPED, c.getStatus());
-        assertTrue(c.getError().contains("skipped"));
+        assertTrue(c.getError().contains("已跳过"));
         assertEquals(0, dispatchService.callCount("c"));
         // 无依赖分支照常完成
         assertEquals(TaskStatus.COMPLETED, d.getStatus());
@@ -212,11 +212,11 @@ public class DynamicAgentOrchestratorTest {
         assertEquals(TaskStatus.FAILED, b.getStatus());
         // c 依赖 b，b 失败后 c 被级联 SKIPPED
         assertEquals(TaskStatus.SKIPPED, c.getStatus());
-        assertTrue(c.getError().contains("skipped"));
+        assertTrue(c.getError().contains("已跳过"));
         assertEquals(0, dispatchService.callCount("c"));
         // d 依赖 e（进行中），failFast 下 b 失败后 d 被 SKIPPED
         assertEquals(TaskStatus.SKIPPED, d.getStatus());
-        assertTrue(d.getError().contains("failFast"));
+        assertTrue(d.getError().contains("因其他任务失败已跳过"));
         assertEquals(0, dispatchService.callCount("d"));
     }
 

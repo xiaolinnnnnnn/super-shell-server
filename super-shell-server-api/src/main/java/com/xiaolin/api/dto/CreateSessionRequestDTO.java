@@ -7,6 +7,4 @@ public class CreateSessionRequestDTO {
 
     private String agentId;
 
-    private String userId;
-
 }

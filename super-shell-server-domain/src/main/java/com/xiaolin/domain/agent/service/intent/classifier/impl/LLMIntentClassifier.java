@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
 /**
@@ -57,53 +59,34 @@ import java.util.stream.Collectors;
 @Component
 public class LLMIntentClassifier implements IIntentClassifier {
 
-    /** 独立 ChatModel 实例（无工具回调、temperature=0.1），由 configure 注入后惰性构建 */
-    private volatile ChatModel chatModel;
-
-    /** Agent 装配链路传入的渠道配置（与 Runner 共用一套配置） */
-    private volatile LlmApiVO llmApi;
+    /**
+     * 按「渠道 + 模型」缓存的独立 ChatModel（无工具回调）。
+     *
+     * <p>不再在单例上保存某一用户的模型配置：多用户并发对话时，
+     * 每个请求用自己的 (llmApi, modelName) 取对应实例，避免互相覆盖。
+     */
+    private final ConcurrentMap<String, ChatModel> chatModelCache = new ConcurrentHashMap<>();
 
     /** ChatModel 工厂（Spring AI 2.0：官方 OpenAIClient） */
     @Resource
     private OpenAiChatModelFactory openAiChatModelFactory;
 
-    /** Agent 配置的模型名称（如 "gpt-4"、"claude-3"） */
-    private volatile String modelName;
-
     /** JSON 解析器，用于解析 LLM 返回的 JSON 响应 */
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
-     * 由 IntentService 在分类前注入 Agent 的 API 配置。
-     * 仅在配置变化时重建 ChatModel，避免每次分类都构建。
-     * <p>
-     * 案例：
-     * <pre>
-     *   第1次调用 configure(api, "gpt-4")
-     *   -> 创建 ChatModel，model="gpt-4", temperature=0.1
+     * 按调用方传入的模型配置取 ChatModel（相同渠道+模型复用）。
      *
-     *   第2次调用 configure(api, "gpt-4")  // 配置相同
-     *   -> 不重建，复用已有 ChatModel
-     *
-     *   第3次调用 configure(api, "claude-3")  // 模型变化
-     *   -> 重建 ChatModel，model="claude-3", temperature=0.1
-     * </pre>
-     *
-     * @param llmApi     Agent 装配链路解析出的渠道配置
-     * @param modelName  Agent 配置的模型名
+     * <p>意图识别是纯文本往返：不挂工具回调、temperature=0.1，保持确定性；
+     * 方法无共享可变状态，多个用户并发分类互不影响。
      */
-    public synchronized void configure(LlmApiVO llmApi, String modelName) {
+    private ChatModel resolveChatModel(LlmApiVO llmApi, String modelName) {
         if (llmApi == null || modelName == null || modelName.isBlank()) {
-            return;
+            return null;
         }
-        // 配置未变则不重建
-        if (llmApi.equals(this.llmApi) && modelName.equals(this.modelName) && this.chatModel != null) {
-            return;
-        }
-        this.llmApi = llmApi;
-        this.modelName = modelName;
-        /* 意图识别是纯文本往返：不挂工具回调，保持确定性 */
-        this.chatModel = openAiChatModelFactory.create(llmApi, modelName, null, null);
+        String key = llmApi.getBaseUrl() + "|" + llmApi.getApiKey().hashCode() + "|" + modelName;
+        return chatModelCache.computeIfAbsent(key,
+                k -> openAiChatModelFactory.create(llmApi, modelName, null, null));
     }
 
     /**
@@ -217,6 +200,15 @@ public class LLMIntentClassifier implements IIntentClassifier {
      */
     @Override
     public IntentResultVO classify(String message, ConversationContextVO context) {
+        // 无模型配置时（如直接调用旧接口）仅规则层可用，LLM 层降级为 UNKNOWN
+        return classify(message, context, null, null);
+    }
+
+    /**
+     * 使用指定渠道/模型做意图分类（每次调用显式传配置，不在单例上存状态）。
+     */
+    public IntentResultVO classify(String message, ConversationContextVO context,
+                                   LlmApiVO llmApi, String modelName) {
         // 1) 组装上下文描述：最近意图历史 + 进行中任务态，让 LLM 具备连贯性
         String recentIntents = "";
         if (context != null && context.getRecentIntents() != null) {
@@ -241,9 +233,9 @@ public class LLMIntentClassifier implements IIntentClassifier {
                 .replace("{{CONTEXT}}", contextDesc)
                 .replace("{{MESSAGE}}", message);
 
-        // 2) 调用 LLM：chatModel 未注入或调用异常都降级为 UNKNOWN，保证不阻塞主流程
+        // 2) 调用 LLM：未提供模型配置或调用异常都降级为 UNKNOWN，保证不阻塞主流程
+        ChatModel chatModel = resolveChatModel(llmApi, modelName);
         if (chatModel == null) {
-            // Agent 尚未装配完成或未注入配置，无法走 LLM 分类
             return IntentResultVO.builder()
                     .intent(IntentTypeEnumVO.UNKNOWN).confidence(0.0).entities(Map.of()).build();
         }

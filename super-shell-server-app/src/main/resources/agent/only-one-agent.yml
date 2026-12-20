@@ -9,13 +9,7 @@ ai:
             agent-name: 单一智能体
             agent-desc: 单一智能体
           module:
-            ai-api:
-              base-url: https://apis.itedus.cn
-              api-key: ${SUPER_SHELL_AI_API_KEY}
-              completions-path: v1/chat/completions
-              embeddings-path: v1/embeddings
             chat-model:
-              model: gpt-4.1
               tool-mcp-list:
                 - sse:
                     name: baidu-search

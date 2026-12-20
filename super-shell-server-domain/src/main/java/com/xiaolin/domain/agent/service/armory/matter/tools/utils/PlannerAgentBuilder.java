@@ -99,7 +99,7 @@ public class PlannerAgentBuilder {
                     .flatMap(parts -> parts.stream().map(part -> part.text().orElse("")).reduce(String::concat))
                     .orElse("");
         } catch (Exception exception) {
-            throw new IllegalStateException("planner failed", exception);
+            throw new IllegalStateException("任务规划失败，请稍后重试", exception);
         }
 
     }

@@ -5,8 +5,8 @@ import com.xiaolin.domain.shell.model.entity.SshConnectionConfigEntity;
 import com.xiaolin.domain.shell.model.entity.SshConnectionEntity;
 import com.xiaolin.domain.shell.model.valobj.AuthTypeEnum;
 import com.xiaolin.domain.shell.model.valobj.ConnectionStatusEnum;
-import com.xiaolin.infrastructure.dao.ISshConnectionConfigDAO;
-import com.xiaolin.infrastructure.dao.ISshConnectionDAO;
+import com.xiaolin.infrastructure.dao.ISshConnectionConfigDao;
+import com.xiaolin.infrastructure.dao.ISshConnectionDao;
 import com.xiaolin.infrastructure.dao.po.SshConnectionConfigPO;
 import com.xiaolin.infrastructure.dao.po.SshConnectionPO;
 import com.xiaolin.infrastructure.security.PasswordEncryptor;
@@ -27,9 +27,9 @@ import java.util.stream.Collectors;
 public class SshConnectionRepository implements ISshConnectionRepository {
 
     @Resource
-    private ISshConnectionDAO sshConnectionDAO;
+    private ISshConnectionDao sshConnectionDAO;
     @Resource
-    private ISshConnectionConfigDAO sshConnectionConfigDAO;
+    private ISshConnectionConfigDao sshConnectionConfigDAO;
 
     private final PasswordEncryptor passwordEncryptor = new PasswordEncryptor();
 
@@ -62,6 +62,15 @@ public class SshConnectionRepository implements ISshConnectionRepository {
     @Override
     public SshConnectionEntity queryConnectionById(String connectionId) {
         SshConnectionPO po = sshConnectionDAO.queryByConnectionId(connectionId);
+        return po != null ? toEntity(po) : null;
+    }
+
+    @Override
+    public SshConnectionEntity queryConnectionByIdAndUserId(String connectionId, String userId) {
+        if (connectionId == null || userId == null) {
+            return null;
+        }
+        SshConnectionPO po = sshConnectionDAO.queryByConnectionIdAndUserId(connectionId, userId);
         return po != null ? toEntity(po) : null;
     }
 

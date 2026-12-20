@@ -26,6 +26,11 @@
             <groupId>org.apache.commons</groupId>
             <artifactId>commons-lang3</artifactId>
         </dependency>
+        <!-- 登录认证与权限框架（Boot 4 专用 starter，1.46.0 起修复 Spring Framework 7 兼容问题） -->
+        <dependency>
+            <groupId>cn.dev33</groupId>
+            <artifactId>sa-token-spring-boot4-starter</artifactId>
+        </dependency>
 
         <!-- 系统模块 -->
         <dependency>

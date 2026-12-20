@@ -2,7 +2,7 @@ package com.xiaolin.domain.agent.service.armory.node;
 
 import cn.bugstack.wrench.design.framework.tree.StrategyHandler;
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.model.valobj.LlmApiVO;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
@@ -33,7 +33,7 @@ public class ChatModelNode extends AbstractArmorySupport {
     private ToolSkillsCreateService toolSkillsCreateService;
 
     @Resource
-    private com.xiaolin.domain.agent.service.armory.matter.llm.OpenAiChatModelFactory openAiChatModelFactory;
+    private OpenAiChatModelFactory openAiChatModelFactory;
 
     @Override
     protected AiAgentRegisterVO doApply(ArmoryCommandEntity requestParameter, DefaultArmoryFactory.DynamicContext dynamicContext) throws Exception {

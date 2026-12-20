@@ -8,6 +8,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.genai.types.FunctionDeclaration;
 import com.google.genai.types.Schema;
+import com.xiaolin.domain.agent.service.armory.catalog.RuntimeAgentSessionCatalog;
 import com.xiaolin.domain.agent.service.armory.matter.tools.orchestrator.DynamicAgentOrchestrator;
 import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.domain.agent.service.armory.matter.tools.utils.PlanParser;
@@ -42,6 +43,8 @@ public class DynamicPlanDispatchTool extends BaseTool {
     private final LlmApiVO llmApi;
     private final String modelName;
     private final List<String> allowedAgents;
+    /** 会话 → 运行时智能体 ID 映射（用于按运行时 ID 精确查找当前用户的子 Agent） */
+    private final RuntimeAgentSessionCatalog runtimeAgentSessionCatalog;
 
     public DynamicPlanDispatchTool(PlannerAgentBuilder plannerAgentBuilder,
                                    DynamicAgentOrchestrator orchestrator,
@@ -49,7 +52,8 @@ public class DynamicPlanDispatchTool extends BaseTool {
                                    PlanValidator planValidator,
                                    LlmApiVO llmApi,
                                    String modelName,
-                                   List<String> allowedAgents) {
+                                   List<String> allowedAgents,
+                                   RuntimeAgentSessionCatalog runtimeAgentSessionCatalog) {
         super("planAndDispatchSubAgents", "根据用户任务复杂度规划并派发多个子Agent");
         this.plannerAgentBuilder = plannerAgentBuilder;
         this.orchestrator = orchestrator;
@@ -58,6 +62,7 @@ public class DynamicPlanDispatchTool extends BaseTool {
         this.llmApi = llmApi;
         this.modelName = modelName;
         this.allowedAgents = List.copyOf(allowedAgents);
+        this.runtimeAgentSessionCatalog = runtimeAgentSessionCatalog;
     }
 
     /**
@@ -101,9 +106,13 @@ public class DynamicPlanDispatchTool extends BaseTool {
 
             // 3. 构建执行上下文：透传父会话绑定的 SSH 终端会话
             // toolContext 可能为 null（如 LLM 直接触发工具调用而未经过完整 Runner 会话），需兜底
+            // 父 Agent 用运行时智能体 ID（会话 → 运行时 ID 映射），多用户下才能精确命中当前用户的子 Agent 分组
+            String parentSessionId = toolContext != null ? toolContext.sessionId() : null;
+            String runtimeAgentId = runtimeAgentSessionCatalog == null ? null : runtimeAgentSessionCatalog.get(parentSessionId);
             AgentExecutionContext context = AgentExecutionContext.builder()
                     .userId(toolContext != null ? toolContext.userId() : "unknown")
-                    .agentId(toolContext != null ? toolContext.agentName() : "unknown")
+                    .agentId(runtimeAgentId != null ? runtimeAgentId
+                            : (toolContext != null ? toolContext.agentName() : "unknown"))
                     .parentSessionId(toolContext != null ? toolContext.sessionId() : "unknown")
                     /*
                      * 注意：工具跑在 ADK 的响应式线程上，ThreadLocal 里没有终端会话，

@@ -60,17 +60,18 @@ public final class SshPrivateKeyResolver {
              * 这种情况绝大多数是「路径写错」或「文件不在本机」，直接点明，
              * 不要让用户去猜 "Auth fail"。
              */
-            throw new IllegalArgumentException("私钥文件不存在或不可读：" + value);
+            throw new IllegalArgumentException("私钥文件不存在或无法读取，请检查路径是否正确");
         }
         try {
             String content = Files.readString(path, StandardCharsets.UTF_8);
             if (!looksLikeKeyContent(content)) {
-                throw new IllegalArgumentException("该文件不是 SSH 私钥：" + path);
+                throw new IllegalArgumentException("该文件不是有效的 SSH 私钥，请重新选择");
             }
             log.info("已从文件读取私钥 path={}", path);
             return normalize(content);
         } catch (IOException e) {
-            throw new IllegalArgumentException("读取私钥文件失败：" + path + "（" + e.getMessage() + "）");
+            log.warn("读取私钥文件失败 path={} error={}", path, e.getMessage());
+            throw new IllegalArgumentException("读取私钥文件失败，请检查文件权限");
         }
     }
 

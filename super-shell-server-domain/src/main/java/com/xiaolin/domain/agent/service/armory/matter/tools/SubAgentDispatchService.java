@@ -76,7 +76,7 @@ public class SubAgentDispatchService {
                         execute(context, task);
                     } catch (Exception exception) {
                         task.setStatus(TaskStatus.FAILED);
-                        task.setError(exception.getMessage());
+                        task.setError("执行失败，请稍后重试");
                     } finally {
                         concurrency.release();
                     }
@@ -101,13 +101,12 @@ public class SubAgentDispatchService {
     public void execute(AgentExecutionContext context, DynamicTask task) {
         task.setStatus(TaskStatus.RUNNING);
         String invocationId = UUID.randomUUID().toString();
-        BaseAgent agent = agentCatalog.find(context.getAgentId(), task.getAgentName())
-                .or(() -> agentCatalog.findByName(task.getAgentName()))
-                .orElse(null);
+        // 只按当前运行时父 Agent 分组精确查找：多用户下不允许跨分组兜底，避免命中别人的子 Agent
+        BaseAgent agent = agentCatalog.find(context.getAgentId(), task.getAgentName()).orElse(null);
 
         if (agent == null) {
             task.setStatus(TaskStatus.FAILED);
-            task.setError("agent not found: " + task.getAgentName());
+            task.setError("未找到可用的子智能体");
             return;
         }
 
@@ -126,7 +125,7 @@ public class SubAgentDispatchService {
                  */
                 if (turnControlService.isCancelled(context.getParentSessionId())) {
                     task.setStatus(TaskStatus.FAILED);
-                    task.setError("cancelled by user");
+                    task.setError("已被用户取消");
                     log.info("父会话已取消，停止派发子Agent | agent={} | task={}", task.getAgentName(), task.getTaskId());
                     return;
                 }
@@ -174,7 +173,7 @@ public class SubAgentDispatchService {
 
                     if (streamCancelled[0] || turnControlService.isCancelled(subSessionId)) {
                         task.setStatus(TaskStatus.FAILED);
-                        task.setError("cancelled by user");
+                        task.setError("已被用户取消");
                         log.info("子Agent被用户中止 | agent={} | task={}", task.getAgentName(), task.getTaskId());
                         return;
                     }
@@ -189,7 +188,7 @@ public class SubAgentDispatchService {
                         sleepQuietly(backoff);
                     } else {
                         task.setStatus(TaskStatus.FAILED);
-                        task.setError("attempts=" + attempt + " | " + e.getMessage());
+                        task.setError("执行失败，请稍后重试");
                         log.error("子Agent执行失败（重试耗尽） | agent={} | task={} | attempts={}", task.getAgentName(), task.getTaskId(), attempt, e);
                     }
                 }

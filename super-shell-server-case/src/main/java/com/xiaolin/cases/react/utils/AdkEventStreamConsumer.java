@@ -167,16 +167,15 @@ public class AdkEventStreamConsumer {
             if (cancelled) {
                 log.info("本轮对话被用户终止 sessionId={}", sessionId);
             } else if (streamError.get() != null) {
-                errorMessage = "ADK Runner error: " + streamError.get().getMessage();
-
                 log.error("ADK Runner 事件流异常 sessionId={} appName 侧事件数={}",
                         sessionId, eventCount, streamError.get());
+                errorMessage = friendlyStreamError(streamError.get());
             }
             log.info("ADK Runner 事件流处理完成，共 {} 个事件", eventCount);
             closeSubAgent(emitter, state);
         } catch (Exception e) {
             log.error("ADK Runner 调用失败", e);
-            errorMessage = "ADK Runner error: " + e.getMessage();
+            errorMessage = friendlyStreamError(e);
         } finally {
             /*
              * 兜底断流：无论怎么退出（取消 / 线程被中断 / 异常），上游都必须停。
@@ -200,6 +199,18 @@ public class AdkEventStreamConsumer {
         }
         return new StreamOutcome(cancelled, stepText.toString(), eventCount,
                 state.pendingToolCalls(), toolResults, errorMessage);
+    }
+
+    /**
+     * 把底层模型/框架异常翻译成用户能看懂的一句话；原始异常由调用方写入日志。
+     */
+    private String friendlyStreamError(Throwable e) {
+        String reason = e.getMessage() == null ? "" : e.getMessage();
+        String lower = reason.toLowerCase();
+        if (lower.contains("session not found") || reason.contains("会话不存在") || reason.contains("会话已失效")) {
+            return "会话已失效，请重试";
+        }
+        return "本轮回复失败，请稍后重试";
     }
 
     // ═══════════════════════════════════════════════════════════════

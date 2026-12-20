@@ -124,6 +124,16 @@ public interface IChatHistoryRepository {
     ChatSessionEntity querySessionById(String sessionId);
 
     /**
+     * 按会话 ID + 归属用户查询会话（归属校验用，不存在或非本人返回 null）
+     */
+    ChatSessionEntity querySessionByIdAndUserId(String sessionId, String userId);
+
+    /**
+     * 查询某用户全部会话 ID（删除用户时逐个清理）
+     */
+    List<String> querySessionIdsByUserId(String userId);
+
+    /**
      * 重命名会话（用户手动改名，不受默认标题限制）。
      *
      * @param sessionId 会话 ID

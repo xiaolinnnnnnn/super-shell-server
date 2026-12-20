@@ -47,11 +47,11 @@ public class PlanValidator {
     public void validate(DynamicTaskPlan plan, int maxTasks) {
         // 规则 1：计划非空 —— LLM 可能返回空计划或解析失败得到 null
         if (plan == null || plan.getTasks() == null || plan.getTasks().isEmpty()) {
-            throw new IllegalArgumentException("task plan is empty");
+            throw new IllegalArgumentException("任务计划不能为空");
         }
         // 规则 1b：数量上限 —— 防止 LLM 规划出 50 个任务这种失控规模，拖垮执行资源
         if (plan.getTasks().size() > maxTasks) {
-            throw new IllegalArgumentException("too many tasks: " + plan.getTasks().size());
+            throw new IllegalArgumentException("任务数量超出上限，请精简后重试");
         }
 
         // 规则 2：taskId 唯一 —— 利用 HashSet.add() 的返回值判重：
@@ -59,7 +59,7 @@ public class PlanValidator {
         Set<String> taskIds = new HashSet<>();
         for (var task : plan.getTasks()) {
             if (!taskIds.add(task.getTaskId())) {
-                throw new IllegalArgumentException("duplicate task id: " + task.getTaskId());
+                throw new IllegalArgumentException("任务计划中存在重复任务");
             }
             // 重试上限：最多重试 3 次，防止 LLM 规划出失控的重试策略（如重试 100 次）拖垮执行时长。一般也就3-5次。
             // 注意这里是"静默钳制"而非抛异常——小事修正，不必让 LLM 重试整轮规划。
@@ -73,7 +73,7 @@ public class PlanValidator {
         for (var task : plan.getTasks()) {
             for (String dependency : task.getDependsOn()) {
                 if (!taskIds.contains(dependency)) {
-                    throw new IllegalArgumentException("unknown dependency: " + dependency);
+                    throw new IllegalArgumentException("任务计划中引用了不存在的任务依赖");
                 }
             }
         }
@@ -81,7 +81,7 @@ public class PlanValidator {
         // 规则 4：依赖不能成环 —— A→B→C→A 的循环依赖会让所有任务互相等待，
         // 编排器永远选不出"无可执行任务"之外的出口，即永久卡死。
         if (hasCycle(plan)) {
-            throw new IllegalArgumentException("task dependency cycle");
+            throw new IllegalArgumentException("任务依赖存在循环，无法执行");
         }
     }
 

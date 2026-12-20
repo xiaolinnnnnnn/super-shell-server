@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xiaolin.infrastructure.dao.ISysAuthTokenDao">
+
+    <resultMap id="SysAuthTokenMap" type="com.xiaolin.infrastructure.dao.po.SysAuthTokenPO">
+        <id column="id" property="id"/>
+        <result column="token_key" property="tokenKey"/>
+        <result column="token_value" property="tokenValue"/>
+        <result column="expire_at" property="expireAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <select id="queryByKey" resultMap="SysAuthTokenMap">
+        SELECT id, token_key, token_value, expire_at, updated_at
+        FROM sys_auth_token
+        WHERE token_key = #{tokenKey}
+    </select>
+
+    <!-- H2：按唯一键 token_key 做 upsert（替代 MySQL 的 ON DUPLICATE KEY UPDATE） -->
+    <insert id="upsert">
+        MERGE INTO sys_auth_token (token_key, token_value, expire_at)
+        KEY (token_key) VALUES (#{tokenKey}, #{tokenValue}, #{expireAt})
+    </insert>
+
+    <update id="updateValue">
+        UPDATE sys_auth_token SET token_value = #{tokenValue} WHERE token_key = #{tokenKey}
+    </update>
+
+    <update id="updateExpire">
+        UPDATE sys_auth_token SET expire_at = #{expireAt} WHERE token_key = #{tokenKey}
+    </update>
+
+    <delete id="deleteByKey">
+        DELETE FROM sys_auth_token WHERE token_key = #{tokenKey}
+    </delete>
+
+    <delete id="deleteExpired">
+        DELETE FROM sys_auth_token WHERE expire_at IS NOT NULL AND expire_at &lt; CURRENT_TIMESTAMP
+    </delete>
+
+</mapper>

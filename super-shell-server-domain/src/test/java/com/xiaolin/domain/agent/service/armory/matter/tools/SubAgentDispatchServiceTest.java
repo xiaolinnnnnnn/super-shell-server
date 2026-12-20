@@ -131,10 +131,10 @@ public class SubAgentDispatchServiceTest {
         long elapsed = System.currentTimeMillis() - start;
 
         assertEquals(TaskStatus.FAILED, task.getStatus());
-        assertTrue(task.getError().contains("agent not found"));
+        assertTrue(task.getError().contains("未找到"));
         // 未进入重试循环，attempts 保持默认 0，且应瞬时返回（无退避等待）
         assertEquals(Integer.valueOf(0), task.getAttempts());
-        assertTrue("agent not found 应立即失败，无退避等待", elapsed < 1000);
+        assertTrue("未找到子智能体应立即失败，无退避等待", elapsed < 1000);
     }
 
     @Test
@@ -204,8 +204,7 @@ public class SubAgentDispatchServiceTest {
         assertEquals(TaskStatus.FAILED, task.getStatus());
         assertEquals(Integer.valueOf(3), task.getAttempts());
         assertEquals(3, callCount.get());
-        assertTrue("error 应包含尝试次数", task.getError().contains("attempts=3"));
-        assertTrue("error 应包含根因", task.getError().contains("持续故障"));
+        assertTrue("对外错误应为统一的业务文案", task.getError().contains("执行失败"));
     }
 
     @Test
@@ -259,6 +258,6 @@ public class SubAgentDispatchServiceTest {
         assertEquals(TaskStatus.COMPLETED, good.getStatus());
         assertEquals("OK", good.getResult());
         assertEquals(TaskStatus.FAILED, bad.getStatus());
-        assertTrue(bad.getError().contains("bad 挂了"));
+        assertTrue(bad.getError().contains("执行失败"));
     }
 }

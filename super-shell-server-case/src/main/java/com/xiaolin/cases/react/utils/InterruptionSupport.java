@@ -220,7 +220,7 @@ public class InterruptionSupport {
                 Event repair = Event.builder()
                         .id(UUID.randomUUID().toString())
                         .invocationId("cancel-" + UUID.randomUUID())
-                        .author(dynamicContext.getAgentId())
+                        .author(dynamicContext.getSourceAgentId())
                         .content(content)
                         .build();
                 // 返回 Single<Event>（有些版本是 Completable）：用 blockingGet 兼容两者

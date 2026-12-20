@@ -34,9 +34,9 @@ public interface ISshConnectionApi {
     Response<SshConnectionResponseDTO> getConnection(String connectionId);
 
     /**
-     * 查询用户的所有连接
+     * 查询当前登录用户的所有连接
      */
-    Response<List<SshConnectionResponseDTO>> getConnectionList(String userId);
+    Response<List<SshConnectionResponseDTO>> getConnectionList();
 
     /**
      * 建立SSH连接

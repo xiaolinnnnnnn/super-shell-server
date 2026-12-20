@@ -6,8 +6,15 @@ import com.xiaolin.api.dto.ReActResultDTO;
 import com.xiaolin.cases.react.AbstractAgentReActSupport;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
 import com.xiaolin.cases.react.utils.TerminalSessionBinder;
+import com.xiaolin.domain.agent.model.entity.AgentConfigEntity;
 import com.xiaolin.domain.agent.model.entity.ChatMessageEntity;
+import com.xiaolin.domain.agent.model.valobj.AgentConstants;
 import com.xiaolin.domain.agent.service.ILongTermMemoryService;
+import com.xiaolin.domain.agent.service.armory.catalog.RuntimeAgentSessionCatalog;
+import com.xiaolin.domain.agent.service.IAgentConfigService;
+import com.xiaolin.domain.agent.service.IDynamicAgentRegistry;
+import com.xiaolin.types.enums.ResponseCode;
+import com.xiaolin.types.exception.AppException;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -15,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,6 +58,15 @@ public class RootNode extends AbstractAgentReActSupport {
     @Resource
     private TerminalSessionBinder terminalSessionBinder;
 
+    @Resource
+    private IAgentConfigService agentConfigService;
+
+    @Resource
+    private IDynamicAgentRegistry dynamicAgentRegistry;
+
+    @Resource
+    private RuntimeAgentSessionCatalog runtimeAgentSessionCatalog;
+
     /**
      * 默认最大步数。
      *
@@ -68,21 +85,33 @@ public class RootNode extends AbstractAgentReActSupport {
     protected ReActResultDTO doApply(ChatRequestDTO requestParameter, DefaultReActFactory.DynamicContext dynamicContext) throws Exception {
         log.info("ReAct RootNode - 初始化上下文");
 
-        // 1. 提取会话参数
+        // 1. 提取会话参数（userId 来自登录态，由用例层写入动态上下文）
         String sessionId = requestParameter.getSessionId();
-        String userId = requestParameter.getUserId();
-        String agentId = requestParameter.getAgentId();
+        String userId = dynamicContext.getUserId();
+        String sourceAgentId = StringUtils.defaultIfBlank(requestParameter.getAgentId(), AgentConstants.BUILTIN_AGENT_ID);
         String terminalSessionId = requestParameter.getTerminalSessionId();
         String message = requestParameter.getMessage();
 
+        // 1.1 解析当前用户绑定的模型并取得运行时智能体（未配置模型抛 E0004）
+        AgentConfigEntity agentConfig = agentConfigService.getConfig(userId, sourceAgentId);
+        if (agentConfig.getModelConfigId() == null) {
+            throw new AppException(ResponseCode.E0004.getCode(), ResponseCode.E0004.getInfo());
+        }
+        String runtimeAgentId = dynamicAgentRegistry.registerAgentForUserModel(
+                userId, sourceAgentId, agentConfig.getModelConfigId());
+        // 记录本轮会话对应的运行时智能体，供派发类工具按运行时 ID 精确查找子 Agent
+        runtimeAgentSessionCatalog.bind(sessionId, runtimeAgentId);
+
         // 2. 解析终端会话：优先取入参，缺省时回退到会话绑定（支持同会话多轮复用）。
         // 三处绑定（ReAct 映射 / ThreadLocal / ADK 工具侧）由 Binder 统一完成。
-        String effectiveTerminalSessionId = terminalSessionBinder.bindInitial(sessionId, terminalSessionId);
+        String effectiveTerminalSessionId = terminalSessionBinder.bindInitial(userId, sessionId, terminalSessionId);
 
-        // 3. 初始化上下文
+        // 3. 初始化上下文：agentId 用运行时 ID（取装配产物），sourceAgentId 用模板 ID（会话元数据 / 事件 author）
         dynamicContext.setSessionId(sessionId);
         dynamicContext.setUserId(userId);
-        dynamicContext.setAgentId(agentId);
+        dynamicContext.setSourceAgentId(sourceAgentId);
+        dynamicContext.setAgentId(runtimeAgentId);
+        dynamicContext.setModelConfigId(agentConfig.getModelConfigId());
         dynamicContext.setTerminalSessionId(effectiveTerminalSessionId);
         
         // 记录首轮最干净的原始任务，防止在长对话或前缀注入后被污染
@@ -128,7 +157,7 @@ public class RootNode extends AbstractAgentReActSupport {
         dynamicContext.appendUserMessage(message);
 
         log.info("ReAct RootNode - 初始化完成 sessionId={}, userId={}, agentId={}, terminalSessionId={}",
-                sessionId, userId, agentId, dynamicContext.getTerminalSessionId());
+                sessionId, userId, runtimeAgentId, dynamicContext.getTerminalSessionId());
 
         // 6. 路由到 AI 调用节点
         return router(requestParameter, dynamicContext);

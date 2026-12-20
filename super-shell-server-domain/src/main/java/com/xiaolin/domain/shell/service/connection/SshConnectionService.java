@@ -8,9 +8,12 @@ import com.xiaolin.domain.shell.model.valobj.AuthTypeEnum;
 import com.xiaolin.domain.shell.model.valobj.ConnectionStatusEnum;
 import com.xiaolin.domain.shell.model.valobj.SshAuthVO;
 import com.xiaolin.domain.shell.model.valobj.SshConnectionProbeVO;
-import com.xiaolin.domain.shell.service.ISshTerminalService;
 import com.xiaolin.domain.shell.service.ISshConnectionService;
+import com.xiaolin.domain.shell.service.ISshTerminalService;
+import com.xiaolin.types.enums.ResponseCode;
+import com.xiaolin.types.exception.AppException;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -55,7 +58,7 @@ public class SshConnectionService implements ISshConnectionService {
         if (entity.getEncrypted() == null) {
             entity.setEncrypted(1);
         }
-        if (entity.getUserId() == null || entity.getUserId().isBlank()) {
+        if (StringUtils.isBlank(entity.getUserId())) {
             entity.setUserId("default");
         }
 
@@ -76,23 +79,27 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public void updateConnection(SshConnectionEntity entity, SshConnectionConfigEntity configEntity) {
+    public void updateConnection(String userId, SshConnectionEntity entity, SshConnectionConfigEntity configEntity) {
+        if (entity == null || StringUtils.isBlank(entity.getConnectionId())) {
+            throw new IllegalArgumentException("连接ID不能为空");
+        }
+        // 0. 归属校验（先校验再动运行期资源）
+        SshConnectionEntity existing = repository.queryConnectionByIdAndUserId(entity.getConnectionId(), userId);
+        if (existing == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
+
         /*
          * 配置变更（尤其是 host / 密码 / 私钥）后，旧的 SSH Session 已经没有意义；
          * 不主动断开的话，用户会以为改动生效了，实际仍连着老配置。
          */
-        if (entity.getConnectionId() != null && sshSessionService.isConnected(entity.getConnectionId())) {
+        if (sshSessionService.isConnected(entity.getConnectionId())) {
             log.info("连接配置更新，先回收旧会话 connectionId={}", entity.getConnectionId());
             releaseRuntime(entity.getConnectionId());
         }
         // 1. 校验必填字段
         entity.validate();
-
-        // 2. 检查连接是否存在，并获取原有数据
-        SshConnectionEntity existing = repository.queryConnectionById(entity.getConnectionId());
-        if (existing == null) {
-            throw new IllegalArgumentException("连接不存在");
-        }
+        entity.setUserId(existing.getUserId());
 
         // 3. 密码/私钥留空则保留原值
         if (entity.getPassword() == null || entity.getPassword().isEmpty()) {
@@ -118,9 +125,13 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public void deleteConnection(String connectionId) {
-        if (connectionId == null || connectionId.isBlank()) {
+    public void deleteConnection(String userId, String connectionId) {
+        if (StringUtils.isBlank(connectionId)) {
             throw new IllegalArgumentException("连接ID不能为空");
+        }
+        SshConnectionEntity existing = repository.queryConnectionByIdAndUserId(connectionId, userId);
+        if (existing == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
         }
         /*
          * 先回收运行期资源再删库：否则终端 ChannelShell 和 SSH Session 会永远挂在内存里，
@@ -152,10 +163,10 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public SshConnectionProbeVO testConnection(String connectionId) {
-        SshConnectionEntity entity = repository.queryConnectionById(connectionId);
+    public SshConnectionProbeVO testConnection(String userId, String connectionId) {
+        SshConnectionEntity entity = repository.queryConnectionByIdAndUserId(connectionId, userId);
         if (entity == null) {
-            throw new IllegalArgumentException("连接不存在");
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
         }
         return probe(entity);
     }
@@ -166,8 +177,12 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public SshConnectionEntity getConnection(String connectionId) {
-        return repository.queryConnectionById(connectionId);
+    public SshConnectionEntity getConnection(String userId, String connectionId) {
+        SshConnectionEntity entity = repository.queryConnectionByIdAndUserId(connectionId, userId);
+        if (entity == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
+        return entity;
     }
 
     @Override
@@ -192,16 +207,20 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public SshConnectionConfigEntity getConnectionConfig(String connectionId) {
+    public SshConnectionConfigEntity getConnectionConfig(String userId, String connectionId) {
+        SshConnectionEntity entity = repository.queryConnectionByIdAndUserId(connectionId, userId);
+        if (entity == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
         return repository.queryConnectionConfigById(connectionId);
     }
 
     @Override
-    public boolean connect(String connectionId) {
-        // 1. 查询连接信息
-        SshConnectionEntity entity = repository.queryConnectionById(connectionId);
+    public boolean connect(String userId, String connectionId) {
+        // 1. 查询连接信息并校验归属
+        SshConnectionEntity entity = repository.queryConnectionByIdAndUserId(connectionId, userId);
         if (entity == null) {
-            throw new IllegalArgumentException("连接不存在");
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
         }
 
         // 2. 建立 SSH 连接：超时与主机指纹策略都来自连接配置
@@ -226,16 +245,18 @@ public class SshConnectionService implements ISshConnectionService {
     }
 
     @Override
-    public void disconnect(String connectionId) {
+    public void disconnect(String userId, String connectionId) {
+        // 0. 校验归属
+        SshConnectionEntity entity = repository.queryConnectionByIdAndUserId(connectionId, userId);
+        if (entity == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
         // 1. 断开 SSH 连接
         sshSessionService.disconnect(connectionId);
 
         // 2. 更新连接状态
-        SshConnectionEntity entity = repository.queryConnectionById(connectionId);
-        if (entity != null) {
-            entity.setStatus(ConnectionStatusEnum.DISCONNECTED);
-            repository.updateConnection(entity);
-        }
+        entity.setStatus(ConnectionStatusEnum.DISCONNECTED);
+        repository.updateConnection(entity);
     }
 
     @Override

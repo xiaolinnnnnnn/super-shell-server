@@ -1,6 +1,6 @@
 package com.xiaolin.domain.agent.service.armory.matter.mcp.client.impl;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.service.armory.matter.mcp.client.TooMcpCreateService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.ToolCallback;

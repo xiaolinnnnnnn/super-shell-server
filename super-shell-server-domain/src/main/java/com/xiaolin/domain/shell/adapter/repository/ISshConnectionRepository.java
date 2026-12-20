@@ -33,6 +33,11 @@ public interface ISshConnectionRepository {
     SshConnectionEntity queryConnectionById(String connectionId);
 
     /**
+     * 根据连接ID + 归属用户查询（归属校验用，非本人或不存在返回 null）
+     */
+    SshConnectionEntity queryConnectionByIdAndUserId(String connectionId, String userId);
+
+    /**
      * 查询用户的所有连接
      */
     List<SshConnectionEntity> queryConnectionListByUserId(String userId);

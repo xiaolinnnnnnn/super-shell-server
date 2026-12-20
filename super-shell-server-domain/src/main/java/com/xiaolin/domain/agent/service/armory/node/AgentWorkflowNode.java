@@ -1,7 +1,7 @@
 package com.xiaolin.domain.agent.service.armory.node;
 
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.model.valobj.enums.AgentTypeEnum;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
@@ -64,7 +64,7 @@ public class AgentWorkflowNode extends AbstractArmorySupport {
         AgentTypeEnum agentTypeEnum = AgentTypeEnum.formType(type);
 
         if (null == agentTypeEnum){
-            throw new RuntimeException("agentWorkflow type is error!");
+            throw new RuntimeException("智能体工作流配置有误");
         }
 
         String node = agentTypeEnum.getNode();

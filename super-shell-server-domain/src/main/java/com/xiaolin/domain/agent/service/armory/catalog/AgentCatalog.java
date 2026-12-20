@@ -30,7 +30,7 @@ public class AgentCatalog {
      * @param agentGroup 父 Agent 的子 Agent 分组（name -> agent）
      */
     public void register(String agentId, Map<String, BaseAgent> agentGroup) {
-        agentsByAgentId.put(agentId, new java.util.concurrent.ConcurrentHashMap<>(agentGroup));
+        agentsByAgentId.put(agentId, new ConcurrentHashMap<>(agentGroup));
         agentsByAgentName.put(agentId, agentsByAgentId.get(agentId));
     }
 
@@ -60,6 +60,14 @@ public class AgentCatalog {
      */
     public Map<String, BaseAgent> list(String agentId) {
         return agentsByAgentId.getOrDefault(agentId, new ConcurrentHashMap<>());
+    }
+
+    /**
+     * 移除指定父 Agent 的分组（运行时智能体回收时调用）
+     */
+    public void remove(String agentId) {
+        agentsByAgentId.remove(agentId);
+        agentsByAgentName.remove(agentId);
     }
 
 }

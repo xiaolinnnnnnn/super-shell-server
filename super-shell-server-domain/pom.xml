@@ -65,6 +65,11 @@
             <groupId>com.xiaolin</groupId>
             <artifactId>super-shell-server-types</artifactId>
         </dependency>
+        <!-- 领域服务多表写入使用 @Transactional -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

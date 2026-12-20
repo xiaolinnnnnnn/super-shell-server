@@ -1,6 +1,6 @@
 package com.xiaolin.domain.agent.service.armory.matter.skills;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import org.springframework.ai.tool.ToolCallback;
 
 /**

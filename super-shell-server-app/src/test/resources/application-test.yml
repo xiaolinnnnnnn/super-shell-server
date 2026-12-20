@@ -1,0 +1,59 @@
+server:
+  port: 8091
+
+# 线程池配置
+thread:
+  pool:
+    executor:
+      config:
+        core-pool-size: 20
+        max-pool-size: 50
+        keep-alive-time: 5000
+        block-queue-size: 5000
+        policy: CallerRunsPolicy
+
+# 自动化测试使用内存 H2：每次测试干净、不依赖外部数据库与凭据
+spring:
+  config:
+    import:
+      - classpath:agent/ssh-agent.yml
+  datasource:
+    url: jdbc:h2:mem:super_shell_test;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+      schema-locations: classpath:db/h2/schema.sql
+      continue-on-error: false
+
+# MyBatis 配置
+mybatis:
+  mapper-locations: classpath:/mybatis/mapper/*.xml
+  config-location: classpath:/mybatis/config/mybatis-config.xml
+
+# 日志
+logging:
+  level:
+    root: info
+  config: classpath:logback-spring.xml
+
+# 登录认证（Sa-Token）
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: 2592000
+  active-timeout: -1
+  is-concurrent: true
+  is-share: true
+  token-style: uuid
+  is-log: false
+  is-print: false
+
+# 官网账号中心（本地后端服务端调用，唯一账号权威源）
+super-shell:
+  website:
+    base-url: ${SUPER_SHELL_WEBSITE_BASE_URL:http://127.0.0.1:3001}
+    connect-timeout-ms: ${SUPER_SHELL_WEBSITE_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${SUPER_SHELL_WEBSITE_READ_TIMEOUT_MS:5000}

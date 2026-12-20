@@ -43,9 +43,6 @@ public class SshConnectionRequestDTO {
     /** 私钥口令（私钥未加密时为空） */
     private String privateKeyPassphrase;
 
-    /** 用户ID */
-    private String userId;
-
     // ---------- 高级配置 ----------
 
     /** 连接超时时间(秒) */

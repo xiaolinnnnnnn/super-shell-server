@@ -3,105 +3,72 @@ package com.xiaolin.domain.agent.service;
 import com.xiaolin.domain.agent.model.entity.ChatCommandEntity;
 import com.xiaolin.domain.agent.model.entity.ChatMessageEntity;
 import com.xiaolin.domain.agent.model.entity.ChatSessionEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.google.adk.events.Event;
 import io.reactivex.rxjava3.core.Flowable;
 
 import java.util.List;
 
 /**
- * 智能体聊天服务接口
+ * 对话与会话管理领域服务接口
+ *
+ * <p>按会话 id 操作的方法均带 userId，服务内校验会话归属（非本人按不存在处理）。
  *
  * @author xiaolin
  */
 public interface IChatService {
 
     /**
-     * 查询智能体配置列表
+     * 查询已装配的智能体模板列表
      */
     List<AiAgentConfigTableVO.Agent> queryAiAgentConfigList();
 
     /**
-     * 创建会话
-     * @param agentId 智能体ID
-     * @param userId 用户ID
-     * @return sessionId 会话ID
+     * 创建会话（需要当前用户已绑定可用模型，否则抛 E0004）
      */
-    String createSession(String agentId, String userId);
+    String createSession(String userId, String agentId);
 
     /**
-     * 绑定业务会话与 SSH 终端会话
+     * 建立/更新业务会话与 SSH 终端会话的绑定关系
      */
     void bindTerminalSession(String sessionId, String terminalSessionId);
 
-    /**
-     * 处理消息
-     * @param agentId 智能体ID
-     * @param userId 用户ID
-     * @param message 消息内容
-     */
-    List<String> handleMessage(String agentId, String userId, String message);
+    List<String> handleMessage(String userId, String agentId, String message);
 
-    /**
-     * 处理消息（指定会话ID）
-     * @param agentId 智能体ID
-     * @param userId 用户ID
-     * @param sessionId 会话ID
-     * @param message 消息内容
-     */
-    List<String> handleMessage(String agentId, String userId, String sessionId, String message);
+    List<String> handleMessage(String userId, String agentId, String sessionId, String message);
 
-    /**
-     * 处理消息（流式）
-     * @param agentId 智能体ID
-     * @param userId 用户ID
-     * @param sessionId 会话ID
-     * @param message 消息内容
-     * @return 事件流
-     */
-    Flowable<Event> handleMessageStream(String agentId, String userId, String sessionId, String message);
+    Flowable<Event> handleMessageStream(String userId, String agentId, String sessionId, String message);
 
-    /**
-     * 处理消息（流式）
-     * @param agentId 智能体ID
-     * @param userId 用户ID
-     * @param sessionId 会话ID
-     * @param message 消息内容
-     * @param terminalSessionId SSH终端会话ID（用于MCP工具调用）
-     * @return 事件流
-     */
-    Flowable<Event> handleMessageStream(String agentId, String userId, String sessionId, String message, String terminalSessionId);
+    Flowable<Event> handleMessageStream(String userId, String agentId, String sessionId, String message, String terminalSessionId);
 
-    /**
-     * 查询用户会话列表
-     */
     List<ChatSessionEntity> querySessionList(String agentId, String userId, int limit);
 
-    /**
-     * 查询会话消息列表
-     */
-    List<ChatMessageEntity> queryMessageList(String sessionId, int limit);
+    List<ChatMessageEntity> queryMessageList(String userId, String sessionId, int limit);
+
+    List<ChatMessageEntity> queryMessagesBefore(String userId, String sessionId, Long beforeId, int limit);
 
     /**
-     * 按游标分页查询消息（beforeId 为空表示取最新一页）
+     * 删除会话（校验归属；级联清理消息、里程碑、ADK 会话与终端绑定）
      */
-    List<ChatMessageEntity> queryMessagesBefore(String sessionId, Long beforeId, int limit);
+    void deleteSession(String userId, String sessionId);
 
     /**
-     * 删除会话：级联清理消息 / 里程碑 / ADK Session / 终端绑定
+     * 回收某用户全部对话运行态（登出 / 切换账号时调用）：
+     * 清理 ADK 内存会话、轮次控制状态、意图上下文、里程碑缓存、工具结果缓存、工具事件订阅、终端与会话绑定；
+     * <b>不删除</b>已落库的会话与消息。
      */
-    void deleteSession(String sessionId);
+    void releaseUserRuntimeState(String userId);
 
     /**
-     * 重命名会话
+     * 重命名会话（校验归属）
      */
-    void renameSession(String sessionId, String title);
+    void renameSession(String userId, String sessionId, String title);
 
     /**
-     * 处理消息（流式）
-     * @param chatCommandEntity 对话命令对象
-     * @return 事件流
+     * 获取归属当前用户的会话（不存在或非本人抛 E0404）
      */
+    ChatSessionEntity getOwnedSession(String userId, String sessionId);
+
     List<String> handleMessage(ChatCommandEntity chatCommandEntity);
 
 }

@@ -25,6 +25,9 @@ public class TerminalSessionEntity {
     /** SSH连接ID */
     private String connectionId;
 
+    /** 归属用户ID */
+    private String userId;
+
     /** 终端列数 */
     private int cols;
 

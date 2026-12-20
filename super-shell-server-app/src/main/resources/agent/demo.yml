@@ -9,13 +9,7 @@ ai:
             agent-name: demoAgent
             agent-desc: demoAgent
           module:
-            ai-api:
-              base-url: https://apis.itedus.cn
-              api-key: ${SUPER_SHELL_AI_API_KEY}
-              completions-path: v1/chat/completions
-              embeddings-path: v1/embeddings
             chat-model:
-              model: gpt-4.1
               tool-mcp-list:
                 # sse格式结构，配置所需的 mcp 服务
                 - sse:

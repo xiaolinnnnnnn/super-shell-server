@@ -12,7 +12,7 @@ import java.util.List;
  * @author xiaolin
  */
 @Mapper
-public interface ISshConnectionDAO {
+public interface ISshConnectionDao {
 
     /**
      * 插入SSH连接配置
@@ -42,6 +42,12 @@ public interface ISshConnectionDAO {
      * @return 连接配置对象
      */
     SshConnectionPO queryByConnectionId(@Param("connectionId") String connectionId);
+
+    /**
+     * 根据连接ID + 归属用户查询（归属校验用）
+     */
+    SshConnectionPO queryByConnectionIdAndUserId(@Param("connectionId") String connectionId,
+                                                 @Param("userId") String userId);
 
     /**
      * 根据用户ID查询SSH连接配置列表

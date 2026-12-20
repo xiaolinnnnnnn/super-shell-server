@@ -56,8 +56,14 @@ public class DefaultReActFactory {
         /** 用户 ID */
         private String userId;
 
-        /** 智能体 ID */
+        /** 智能体运行时 ID（sourceAgentId::model::modelConfigId，用于取装配产物） */
         private String agentId;
+
+        /** 模板智能体 ID（如 100000，用于会话元数据与事件 author） */
+        private String sourceAgentId;
+
+        /** 本轮使用的模型配置 ID */
+        private Long modelConfigId;
 
         /** SSH 终端会话 ID */
         private String terminalSessionId;

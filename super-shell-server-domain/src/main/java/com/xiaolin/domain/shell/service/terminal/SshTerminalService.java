@@ -2,6 +2,7 @@ package com.xiaolin.domain.shell.service.terminal;
 
 import com.xiaolin.domain.shell.adapter.port.ISshSessionPort;
 import com.xiaolin.domain.shell.adapter.port.ITerminalSessionPort;
+import com.xiaolin.domain.shell.adapter.repository.ISshConnectionRepository;
 import com.xiaolin.domain.shell.model.entity.TerminalSessionEntity;
 import com.xiaolin.domain.shell.model.valobj.TerminalReadResultVO;
 import com.xiaolin.domain.shell.model.valobj.TerminalSessionVO;
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
  * SSH终端领域服务实现
@@ -28,19 +30,27 @@ public class SshTerminalService implements ISshTerminalService {
 
     private final ISshSessionPort sshSessionService;
     private final ITerminalSessionPort terminalSessionService;
+    private final ISshConnectionRepository sshConnectionRepository;
 
     /** 会话ID -> 终端会话实体 映射 */
     private final Map<String, TerminalSessionEntity> sessionCache = new ConcurrentHashMap<>();
 
     public SshTerminalService(ISshSessionPort sshSessionService,
-                              ITerminalSessionPort terminalSessionService) {
+                              ITerminalSessionPort terminalSessionService,
+                              ISshConnectionRepository sshConnectionRepository) {
         this.sshSessionService = sshSessionService;
         this.terminalSessionService = terminalSessionService;
+        this.sshConnectionRepository = sshConnectionRepository;
     }
 
     @Override
-    public TerminalSessionEntity openTerminal(String connectionId, int cols, int rows) {
+    public TerminalSessionEntity openTerminal(String userId, String connectionId, int cols, int rows) {
         log.info("打开终端会话 connectionId={} cols={} rows={}", connectionId, cols, rows);
+
+        // 0. 校验连接归属当前用户
+        if (sshConnectionRepository.queryConnectionByIdAndUserId(connectionId, userId) == null) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
 
         // 1. 检查SSH连接是否已建立，且不是「TCP 半开」的僵尸连接
         if (!sshSessionService.isConnected(connectionId)) {
@@ -68,10 +78,11 @@ public class SshTerminalService implements ISshTerminalService {
         // 3. 通过基础设施层打开终端会话
         String sessionId = terminalSessionService.openTerminal(connectionId, cols, rows);
 
-        // 3. 创建并缓存会话实体
+        // 4. 创建并缓存会话实体（记录归属用户）
         TerminalSessionEntity entity = TerminalSessionEntity.builder()
                 .sessionId(sessionId)
                 .connectionId(connectionId)
+                .userId(userId)
                 .cols(cols)
                 .rows(rows)
                 .status(1)
@@ -87,19 +98,17 @@ public class SshTerminalService implements ISshTerminalService {
 
     /**
      * 「SSH 连接不可用」的统一异常。
-     *
-     * <p>以前是一个独立的 {@code SshConnectionLostException}（继承 {@link IllegalStateException}），
-     * 现在统一用 {@link AppException} + 专用错误码 {@link ResponseCode#E0003}：
-     * <ul>
-     *   <li>上层按 <b>code</b> 判断「可自动重连一次」，不再依赖具体异常类型，也不用比文案；</li>
-     *   <li>错误码、文案与其它领域异常走同一套出口，trigger 层不必为它写特例分支。</li>
-     * </ul>
-     * 语义没变：未建立 / 已断开 / 只剩 TCP 半开的僵尸会话，都属于「重连一次就能继续」；
-     * 参数错、认证失败仍然是 {@link IllegalArgumentException} 或其它码，重试没有意义。
      */
     private AppException connectionLost(String connectionId) {
+        log.warn("SSH 连接不可用 connectionId={}", connectionId);
         return new AppException(ResponseCode.E0003.getCode(),
-                ResponseCode.E0003.getInfo() + "，请重新连接（connectionId=" + connectionId + "）");
+                ResponseCode.E0003.getInfo() + "，请重新连接");
+    }
+
+    @Override
+    public String executeCommand(String userId, String sessionId, String command) {
+        requireOwnedSession(userId, sessionId);
+        return executeCommand(sessionId, command);
     }
 
     @Override
@@ -125,13 +134,10 @@ public class SshTerminalService implements ISshTerminalService {
     }
 
     @Override
-    public void resizeTerminal(String sessionId, int cols, int rows) {
+    public void resizeTerminal(String userId, String sessionId, int cols, int rows) {
         log.debug("调整终端大小 sessionId={} cols={} rows={}", sessionId, cols, rows);
 
-        TerminalSessionEntity entity = sessionCache.get(sessionId);
-        if (entity == null || !entity.isActive()) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭");
-        }
+        TerminalSessionEntity entity = requireOwnedSession(userId, sessionId);
 
         terminalSessionService.resize(sessionId, cols, rows);
 
@@ -141,13 +147,18 @@ public class SshTerminalService implements ISshTerminalService {
     }
 
     @Override
-    public TerminalSessionEntity getTerminalSession(String sessionId) {
-        return sessionCache.get(sessionId);
+    public TerminalSessionEntity getTerminalSession(String userId, String sessionId) {
+        return requireOwnedSession(userId, sessionId);
     }
 
     @Override
-    public void closeTerminal(String sessionId) {
+    public void closeTerminal(String userId, String sessionId) {
         log.info("关闭终端会话 sessionId={}", sessionId);
+
+        TerminalSessionEntity cached = sessionCache.get(sessionId);
+        if (cached != null && !isOwner(cached, userId)) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
 
         TerminalSessionEntity entity = sessionCache.remove(sessionId);
         if (entity != null) {
@@ -171,27 +182,20 @@ public class SshTerminalService implements ISshTerminalService {
     }
 
     @Override
-    public String readTerminal(String sessionId) {
-        TerminalSessionEntity entity = sessionCache.get(sessionId);
-        if (entity == null || !entity.isActive()) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭");
-        }
+    public String readTerminal(String userId, String sessionId) {
+        requireOwnedSession(userId, sessionId);
         return terminalSessionService.read(sessionId);
     }
 
     @Override
-    public void writeTerminal(String sessionId, String input) {
-        TerminalSessionEntity entity = sessionCache.get(sessionId);
-        if (entity == null || !entity.isActive()) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭");
-        }
+    public void writeTerminal(String userId, String sessionId, String input) {
+        TerminalSessionEntity entity = requireOwnedSession(userId, sessionId);
         terminalSessionService.write(sessionId, input);
         entity.touch();
     }
 
-
     @Override
-    public TerminalReadResultVO readTerminal(String sessionId, long cursor) {
+    public TerminalReadResultVO readTerminal(String userId, String sessionId, long cursor) {
         TerminalSessionEntity entity = sessionCache.get(sessionId);
         if (entity == null || !entity.isActive()) {
             sessionCache.remove(sessionId);
@@ -201,6 +205,9 @@ public class SshTerminalService implements ISshTerminalService {
                     .state(TerminalReadResultVO.STATE_CLOSED)
                     .reason("连接已断开：终端会话已关闭或长时间无人操作被回收")
                     .build();
+        }
+        if (!isOwner(entity, userId)) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
         }
         TerminalReadResultVO result = terminalSessionService.readWithCursor(sessionId, cursor);
         entity.touch();
@@ -220,8 +227,13 @@ public class SshTerminalService implements ISshTerminalService {
     }
 
     @Override
-    public List<TerminalSessionVO> listTerminalSessions() {
-        return terminalSessionService.listSessions();
+    public List<TerminalSessionVO> listTerminalSessions(String userId) {
+        return terminalSessionService.listSessions().stream()
+                .filter(vo -> {
+                    TerminalSessionEntity entity = sessionCache.get(vo.getSessionId());
+                    return entity != null && isOwner(entity, userId);
+                })
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -233,4 +245,23 @@ public class SshTerminalService implements ISshTerminalService {
         entity.touch();
         return terminalSessionService.executeCommandAndWait(sessionId, command, 30000, abort);
     }
+
+    /**
+     * 取当前用户的终端会话；会话不存在/已关闭按参数错误处理，会话属于他人按无权访问处理
+     */
+    private TerminalSessionEntity requireOwnedSession(String userId, String sessionId) {
+        TerminalSessionEntity entity = sessionCache.get(sessionId);
+        if (entity == null || !entity.isActive()) {
+            throw new IllegalArgumentException("终端会话不存在或已关闭");
+        }
+        if (!isOwner(entity, userId)) {
+            throw new AppException(ResponseCode.E0404.getCode(), ResponseCode.E0404.getInfo());
+        }
+        return entity;
+    }
+
+    private boolean isOwner(TerminalSessionEntity entity, String userId) {
+        return userId != null && userId.equals(entity.getUserId());
+    }
+
 }

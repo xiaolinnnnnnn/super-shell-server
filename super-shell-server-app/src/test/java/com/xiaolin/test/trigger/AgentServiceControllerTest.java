@@ -1,5 +1,6 @@
 package com.xiaolin.test.trigger;
 
+import cn.dev33.satoken.stp.StpUtil;
 import com.xiaolin.api.dto.ChatRequestDTO;
 import com.xiaolin.api.dto.ChatResponseDTO;
 import com.xiaolin.api.response.Response;
@@ -8,8 +9,10 @@ import com.xiaolin.domain.agent.service.IChatService;
 import com.xiaolin.trigger.http.AgentController;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 
 import java.lang.reflect.Field;
@@ -20,6 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -38,80 +42,96 @@ public class AgentServiceControllerTest {
     private IChatService chatService;
     private IAgentReActServiceCase aiAgentReActServiceCase;
     private AgentController controller;
+    private MockedStatic<StpUtil> stpUtilMock;
 
     @Before
     public void setUp() throws Exception {
         chatService = mock(IChatService.class);
         aiAgentReActServiceCase = mock(IAgentReActServiceCase.class);
 
+        stpUtilMock = mockStatic(StpUtil.class);
+        stpUtilMock.when(StpUtil::getLoginIdAsString).thenReturn("user-001");
+
         controller = new AgentController();
         setField(controller, "chatService", chatService);
         setField(controller, "aiAgentReActServiceCase", aiAgentReActServiceCase);
     }
 
+    @After
+    public void tearDown() {
+        if (stpUtilMock != null) {
+            stpUtilMock.close();
+        }
+    }
+
     @Test
     public void chat_shouldDelegateToReActCase() {
         ChatRequestDTO requestDTO = buildRequest("session-001");
-        when(aiAgentReActServiceCase.chat(requestDTO)).thenReturn("诊断完成");
+        when(aiAgentReActServiceCase.chat("user-001", requestDTO)).thenReturn("诊断完成");
 
         Response<ChatResponseDTO> response = controller.chat(requestDTO);
 
         assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
         assertEquals("诊断完成", response.getData().getContent());
-        verify(aiAgentReActServiceCase, times(1)).chat(requestDTO);
+        verify(aiAgentReActServiceCase, times(1)).chat("user-001", requestDTO);
         verify(chatService, never()).handleMessage(any(), any(), any(), any());
     }
 
     @Test
     public void chat_shouldCreateSessionWhenAbsent() {
         ChatRequestDTO requestDTO = buildRequest(null);
-        when(chatService.createSession("100000", "user-001")).thenReturn("session-new");
-        when(aiAgentReActServiceCase.chat(requestDTO)).thenReturn("ok");
+        when(chatService.createSession("user-001", "100000")).thenReturn("session-new");
+        when(aiAgentReActServiceCase.chat("user-001", requestDTO)).thenReturn("ok");
 
         controller.chat(requestDTO);
 
         assertEquals("session-new", requestDTO.getSessionId());
-        verify(aiAgentReActServiceCase, times(1)).chat(requestDTO);
+        verify(aiAgentReActServiceCase, times(1)).chat("user-001", requestDTO);
     }
 
     @Test
-    public void chat_shouldMapAppExceptionToResponseCode() {
+    public void chat_shouldPropagateAppExceptionToGlobalHandler() {
         ChatRequestDTO requestDTO = buildRequest("session-001");
-        when(aiAgentReActServiceCase.chat(requestDTO))
+        when(aiAgentReActServiceCase.chat("user-001", requestDTO))
                 .thenThrow(new AppException(ResponseCode.E0001.getCode(), "智能体ID不存在"));
 
-        Response<ChatResponseDTO> response = controller.chat(requestDTO);
-
-        assertEquals(ResponseCode.E0001.getCode(), response.getCode());
-        assertEquals("智能体ID不存在", response.getInfo());
+        try {
+            controller.chat(requestDTO);
+            fail("AppException 应冒泡给 GlobalExceptionHandler");
+        } catch (AppException e) {
+            assertEquals(ResponseCode.E0001.getCode(), e.getCode());
+            assertEquals("智能体ID不存在", e.getInfo());
+        }
     }
 
     @Test
-    public void chat_shouldWrapUnexpectedExceptionAsUnError() {
+    public void chat_shouldPropagateUnexpectedExceptionToGlobalHandler() {
         ChatRequestDTO requestDTO = buildRequest("session-001");
-        when(aiAgentReActServiceCase.chat(requestDTO)).thenThrow(new IllegalStateException("boom"));
+        when(aiAgentReActServiceCase.chat("user-001", requestDTO)).thenThrow(new IllegalStateException("boom"));
 
-        Response<ChatResponseDTO> response = controller.chat(requestDTO);
-
-        assertEquals(ResponseCode.UN_ERROR.getCode(), response.getCode());
+        try {
+            controller.chat(requestDTO);
+            fail("未预期异常应冒泡给 GlobalExceptionHandler");
+        } catch (IllegalStateException e) {
+            assertEquals("boom", e.getMessage());
+        }
     }
 
     @Test
     public void chatStream_shouldReturnEmitterFromReActCase() {
         ChatRequestDTO requestDTO = buildRequest("session-001");
         ResponseBodyEmitter expected = new ResponseBodyEmitter();
-        when(aiAgentReActServiceCase.chatStream(requestDTO)).thenReturn(expected);
+        when(aiAgentReActServiceCase.chatStream("user-001", requestDTO)).thenReturn(expected);
 
         ResponseBodyEmitter actual = controller.chatStream(requestDTO);
 
         assertSame("流式接口应直接返回 case 层的发射器", expected, actual);
-        verify(chatService, never()).handleMessageStream(any(), any(), any(), any(), any());
     }
 
     @Test
     public void chatStream_shouldCompleteWithErrorWhenCaseThrows() {
         ChatRequestDTO requestDTO = buildRequest("session-001");
-        when(aiAgentReActServiceCase.chatStream(requestDTO)).thenThrow(new IllegalStateException("boom"));
+        when(aiAgentReActServiceCase.chatStream("user-001", requestDTO)).thenThrow(new IllegalStateException("boom"));
 
         ResponseBodyEmitter emitter = controller.chatStream(requestDTO);
 
@@ -127,7 +147,6 @@ public class AgentServiceControllerTest {
     private ChatRequestDTO buildRequest(String sessionId) {
         ChatRequestDTO requestDTO = new ChatRequestDTO();
         requestDTO.setAgentId("100000");
-        requestDTO.setUserId("user-001");
         requestDTO.setSessionId(sessionId);
         requestDTO.setMessage("帮我看下 nginx 为什么 502");
         requestDTO.setTerminalSessionId("terminal-001");

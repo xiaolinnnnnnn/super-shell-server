@@ -1,6 +1,6 @@
 package com.xiaolin.domain.agent.service;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 
 import java.util.List;
 

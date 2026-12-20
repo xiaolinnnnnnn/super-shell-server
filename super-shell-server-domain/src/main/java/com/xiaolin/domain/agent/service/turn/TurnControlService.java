@@ -167,6 +167,30 @@ public class TurnControlService implements ITurnControlService {
         log.info("[turn] 结束 sessionId={}", turn.getSessionId());
     }
 
+    @Override
+    public void releaseSession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return;
+        }
+        // 1. 仍在跑的轮次先取消：断流 + 中断线程；随后由其自身 finally 收尾
+        cancel(sessionId);
+        // 2. 清掉本会话的全部内存标记，不把「上一账号的中断态」留给下一个登录账号
+        turns.remove(sessionId);
+        cancelled.remove(sessionId);
+        interrupted.remove(sessionId);
+        interruptedStep.remove(sessionId);
+        parent.remove(sessionId);
+        // 3. 清掉以本会话为父的子会话映射与取消标记
+        parent.entrySet().removeIf(entry -> {
+            if (sessionId.equals(entry.getValue())) {
+                cancelled.remove(entry.getKey());
+                return true;
+            }
+            return false;
+        });
+        log.info("[turn] 会话运行态已回收 sessionId={}", sessionId);
+    }
+
     // ------------------------------------------------------------------
     // 中止 / 续跑
     // ------------------------------------------------------------------

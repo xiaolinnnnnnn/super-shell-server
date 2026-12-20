@@ -1,4 +1,4 @@
-package com.xiaolin.domain.agent.model.valobj;
+package com.xiaolin.domain.agent.model.valobj.properties;
 
 import lombok.Data;
 

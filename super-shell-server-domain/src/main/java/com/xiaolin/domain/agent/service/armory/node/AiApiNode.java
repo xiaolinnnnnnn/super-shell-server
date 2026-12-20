@@ -1,7 +1,7 @@
 package com.xiaolin.domain.agent.service.armory.node;
 
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;

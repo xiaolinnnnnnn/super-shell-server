@@ -1,5 +1,6 @@
 package com.xiaolin.domain.agent.service.armory.matter.tools.dispatch;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.xiaolin.domain.agent.model.valobj.dynamic.AgentExecutionContext;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTask;
 import com.xiaolin.domain.agent.model.valobj.dynamic.DynamicTaskPlan;
@@ -10,6 +11,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.genai.types.FunctionDeclaration;
 import com.google.genai.types.Schema;
+import com.xiaolin.domain.agent.service.armory.catalog.RuntimeAgentSessionCatalog;
 import com.xiaolin.domain.agent.service.armory.matter.tools.orchestrator.DynamicAgentOrchestrator;
 import com.xiaolin.domain.agent.service.armory.matter.tools.utils.PlanParser;
 import com.xiaolin.domain.agent.service.armory.matter.tools.utils.PlanValidator;
@@ -37,15 +39,21 @@ public class BatchSubAgentDispatchTool extends BaseTool {
     /** DAG 编排器，负责任务并发调度 */
     private final DynamicAgentOrchestrator orchestrator;
 
+    /** 会话 → 运行时智能体 ID 映射（用于按运行时 ID 精确查找当前用户的子 Agent） */
+    private final RuntimeAgentSessionCatalog runtimeAgentSessionCatalog;
+
     /** 计划解析/校验器：解析函数调用参数并校验依赖合法性 */
     private final PlanParser planParser = new PlanParser();
     private final PlanValidator planValidator = new PlanValidator();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public BatchSubAgentDispatchTool(List<String> allowedAgents, DynamicAgentOrchestrator orchestrator) {
+    public BatchSubAgentDispatchTool(List<String> allowedAgents,
+                                     DynamicAgentOrchestrator orchestrator,
+                                     RuntimeAgentSessionCatalog runtimeAgentSessionCatalog) {
         super("dispatchSubAgents", "批量派发多个已配置子Agent，支持任务依赖、并行执行和结果汇总");
         this.allowedAgents = List.copyOf(allowedAgents);
         this.orchestrator = orchestrator;
+        this.runtimeAgentSessionCatalog = runtimeAgentSessionCatalog;
     }
 
     /**
@@ -97,9 +105,9 @@ public class BatchSubAgentDispatchTool extends BaseTool {
         }
         try {
             // 解析函数调用参数中的任务列表
-            List<Map<String, Object>> rawTasks = objectMapper.convertValue(args.get("tasks"), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            List<Map<String, Object>> rawTasks = objectMapper.convertValue(args.get("tasks"), new TypeReference<>() {});
             if (rawTasks == null || rawTasks.isEmpty()) {
-                return Single.just(ImmutableMap.of("success", false, "error", "tasks is empty"));
+                return Single.just(ImmutableMap.of("success", false, "error", "任务内容不能为空"));
             }
 
             // 转为 DynamicTask 并补全缺失的 taskId
@@ -124,14 +132,18 @@ public class BatchSubAgentDispatchTool extends BaseTool {
             // Agent 白名单校验：任务中不允许出现未装配的 Agent
             List<String> requestedAgents = tasks.stream().map(DynamicTask::getAgentName).toList();
             if (!new HashSet<>(allowedAgents).containsAll(requestedAgents)) {
-                return Single.just(ImmutableMap.of("success", false, "error", "agent not allowed"));
+                return Single.just(ImmutableMap.of("success", false, "error", "当前不允许使用该智能体"));
             }
 
             // 构建执行上下文：透传父会话绑定的 SSH 终端会话，供子 Agent 内的 SSH 工具复用
             // toolContext 可能为 null（如 LLM 直接触发工具调用而未经过完整 Runner 会话），需兜底
+            // 父 Agent 用运行时智能体 ID（会话 → 运行时 ID 映射），多用户下才能精确命中当前用户的子 Agent 分组
+            String parentSessionId = toolContext != null ? toolContext.sessionId() : null;
+            String runtimeAgentId = runtimeAgentSessionCatalog == null ? null : runtimeAgentSessionCatalog.get(parentSessionId);
             AgentExecutionContext context = AgentExecutionContext.builder()
                     .userId(toolContext != null ? toolContext.userId() : "unknown")
-                    .agentId(toolContext != null ? toolContext.agentName() : "unknown")
+                    .agentId(runtimeAgentId != null ? runtimeAgentId
+                            : (toolContext != null ? toolContext.agentName() : "unknown"))
                     .parentSessionId(toolContext != null ? toolContext.sessionId() : "unknown")
                     /*
                      * 注意：工具跑在 ADK 的响应式线程上，ThreadLocal 里没有终端会话，

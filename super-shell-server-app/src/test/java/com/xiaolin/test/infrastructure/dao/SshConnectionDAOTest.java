@@ -1,6 +1,6 @@
 package com.xiaolin.test.infrastructure.dao;
 
-import com.xiaolin.infrastructure.dao.ISshConnectionDAO;
+import com.xiaolin.infrastructure.dao.ISshConnectionDao;
 import com.xiaolin.infrastructure.dao.po.SshConnectionPO;
 import com.xiaolin.test.support.TestEnvironment;
 import lombok.extern.slf4j.Slf4j;
@@ -25,9 +25,9 @@ import java.util.List;
 public class SshConnectionDAOTest {
 
     @Resource
-    private ISshConnectionDAO sshConnectionDAO;
+    private ISshConnectionDao sshConnectionDAO;
 
-    /** 没有本地 MySQL 凭据时跳过，避免 CI 上误报 */
+    /** 数据库环境前置检查（自动化测试使用内存 H2，无需外部凭据） */
     @Before
     public void requireDatabase() {
         TestEnvironment.assumeDatabase();
@@ -206,21 +206,36 @@ public class SshConnectionDAOTest {
      */
     @Test
     public void test_queryListByUserId() {
-        // 执行查询（查询数据库已存在的测试数据）
-        List<SshConnectionPO> result = sshConnectionDAO.queryListByUserId("default");
+        String testConnectionId = "test-list-" + System.currentTimeMillis();
+        String testUserId = "test-list-user";
+        SshConnectionPO po = SshConnectionPO.builder()
+                .connectionId(testConnectionId)
+                .connectionName("测试连接-列表查询")
+                .host("192.168.1.100")
+                .port(22)
+                .username("testuser")
+                .authType(1)
+                .password("testPassword123")
+                .privateKey(null)
+                .encrypted(1)
+                .status(0)
+                .userId(testUserId)
+                .build();
+        try {
+            sshConnectionDAO.insert(po);
+            List<SshConnectionPO> result = sshConnectionDAO.queryListByUserId(testUserId);
 
-        // 验证结果
-        Assert.assertNotNull("查询结果列表不应为空", result);
-        Assert.assertTrue("应至少有一条记录", result.size() > 0);
-
-        // 验证所有记录的userId都是default
-        for (SshConnectionPO po : result) {
-            Assert.assertEquals("用户ID应匹配", "default", po.getUserId());
+            Assert.assertNotNull("查询结果列表不应为空", result);
+            Assert.assertTrue("应至少有一条记录", result.size() > 0);
+            Assert.assertTrue("应包含刚插入的记录",
+                    result.stream().anyMatch(item -> testConnectionId.equals(item.getConnectionId())));
+            for (SshConnectionPO item : result) {
+                Assert.assertEquals("用户ID应匹配", testUserId, item.getUserId());
+            }
+            log.info("测试结果：查询成功，共{}条记录", result.size());
+        } finally {
+            sshConnectionDAO.delete(testConnectionId);
         }
-
-        log.info("测试结果：查询成功，共{}条记录", result.size());
-        result.forEach(po -> log.info("  - 连接:[{}], 主机:[{}], 用户名:[{}]",
-                po.getConnectionName(), po.getHost(), po.getUsername()));
     }
 
 }

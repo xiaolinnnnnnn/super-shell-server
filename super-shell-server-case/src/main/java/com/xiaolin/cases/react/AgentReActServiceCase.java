@@ -8,6 +8,7 @@ import com.xiaolin.cases.IAgentReActServiceCase;
 import com.xiaolin.cases.react.factory.DefaultReActFactory;
 import com.xiaolin.cases.react.node.RootNode;
 import com.xiaolin.domain.agent.model.entity.TurnEntity;
+import com.xiaolin.domain.agent.service.IChatService;
 import com.xiaolin.domain.agent.service.ITurnControlService;
 import com.xiaolin.domain.agent.service.armory.matter.tools.ssh.SshExecuteAdkTool;
 import com.xiaolin.types.enums.ResponseCode;
@@ -49,14 +50,19 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
     @Resource
     private ITurnControlService turnControlService;
 
+    @Resource
+    private IChatService chatService;
+
     @Override
-    public ResponseBodyEmitter chatStream(ChatRequestDTO requestDTO) {
+    public ResponseBodyEmitter chatStream(String userId, ChatRequestDTO requestDTO) {
         ResponseBodyEmitter emitter = createEmitter();
         TurnEntity turn = null;
 
         try {
+            // 先校验会话归属：不属于当前用户的会话按不存在处理
+            chatService.getOwnedSession(userId, requestDTO.getSessionId());
             log.info("ReAct 流式对话开始 - agentId:{} userId:{} sessionId:{} terminalSessionId:{}",
-                    requestDTO.getAgentId(), requestDTO.getUserId(),
+                    requestDTO.getAgentId(), userId,
                     requestDTO.getSessionId(), requestDTO.getTerminalSessionId());
 
             // 0. 同会话轮次串行
@@ -71,7 +77,7 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
             // 1. 初始化动态上下文（绑定 SSE 发射器）
             DefaultReActFactory.DynamicContext dynamicContext = DefaultReActFactory.DynamicContext.builder()
                     .sessionId(requestDTO.getSessionId())
-                    .userId(requestDTO.getUserId())
+                    .userId(userId)
                     .agentId(requestDTO.getAgentId())
                     .terminalSessionId(requestDTO.getTerminalSessionId())
                     .emitter(emitter)
@@ -99,9 +105,12 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
     }
 
     @Override
-    public String chat(ChatRequestDTO requestDTO) {
+    public String chat(String userId, ChatRequestDTO requestDTO) {
         log.info("ReAct 普通对话开始 - agentId:{} userId:{} sessionId:{}",
-                requestDTO.getAgentId(), requestDTO.getUserId(), requestDTO.getSessionId());
+                requestDTO.getAgentId(), userId, requestDTO.getSessionId());
+
+        // 先校验会话归属
+        chatService.getOwnedSession(userId, requestDTO.getSessionId());
 
         TurnEntity turn = turnControlService.begin(requestDTO.getSessionId());
         if (turn == null) {
@@ -113,7 +122,7 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
             // 非流式对话不绑定 emitter，节点内的 SSE 发射方法会自动跳过
             DefaultReActFactory.DynamicContext dynamicContext = DefaultReActFactory.DynamicContext.builder()
                     .sessionId(requestDTO.getSessionId())
-                    .userId(requestDTO.getUserId())
+                    .userId(userId)
                     .agentId(requestDTO.getAgentId())
                     .terminalSessionId(requestDTO.getTerminalSessionId())
                     .build();
@@ -136,11 +145,11 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
 
         } catch (AppException e) {
             log.error("ReAct 普通对话失败 - agentId:{} userId:{}，错误码:{}，原因:{}",
-                    requestDTO.getAgentId(), requestDTO.getUserId(), e.getCode(), e.getInfo());
+                    requestDTO.getAgentId(), userId, e.getCode(), e.getInfo());
             throw e;
         } catch (Exception e) {
-            log.error("ReAct 普通对话异常 - agentId:{} userId:{}", requestDTO.getAgentId(), requestDTO.getUserId(), e);
-            throw new AppException(ResponseCode.UN_ERROR.getCode(), e.getMessage(), e);
+            log.error("ReAct 普通对话异常 - agentId:{} userId:{}", requestDTO.getAgentId(), userId, e);
+            throw new AppException(ResponseCode.UN_ERROR.getCode(), "对话执行失败，请稍后重试", e);
         } finally {
             turnControlService.end(turn);
             SshExecuteAdkTool.clearCurrentTerminalSession();
@@ -148,10 +157,12 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
     }
 
     @Override
-    public boolean cancel(String sessionId) {
+    public boolean cancel(String userId, String sessionId) {
         if (StringUtils.isBlank(sessionId)) {
             return false;
         }
+        // 校验会话归属
+        chatService.getOwnedSession(userId, sessionId);
         return turnControlService.cancel(sessionId);
     }
 
@@ -249,7 +260,7 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
             } catch (Exception e) {
                 log.error("ReAct 流式对话异常 - sessionId:{}", requestDTO.getSessionId(), e);
                 finished.set(true);
-                sendErrorEvent(emitter, e.getMessage());
+                sendErrorEvent(emitter, "回复中断，请稍后重试");
                 // 错误已通过 error 事件告知客户端，这里正常关闭即可；
                 // 若再走 completeWithError 会把异常抛回容器，dispatcherServlet 会多打一坨噪音日志
                 completeQuietly(emitter, false);
@@ -276,7 +287,7 @@ public class AgentReActServiceCase implements IAgentReActServiceCase {
     private void completeQuietly(ResponseBodyEmitter emitter, boolean withError) {
         try {
             if (withError) {
-                emitter.completeWithError(new IllegalStateException("stream aborted"));
+                emitter.completeWithError(new IllegalStateException("流式连接已中断"));
             } else {
                 emitter.complete();
             }

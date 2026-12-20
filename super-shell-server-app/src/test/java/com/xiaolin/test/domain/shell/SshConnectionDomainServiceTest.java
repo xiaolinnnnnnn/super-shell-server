@@ -5,6 +5,8 @@ import com.xiaolin.domain.shell.model.entity.SshConnectionEntity;
 import com.xiaolin.domain.shell.model.valobj.AuthTypeEnum;
 import com.xiaolin.domain.shell.model.valobj.ConnectionStatusEnum;
 import com.xiaolin.domain.shell.service.ISshConnectionService;
+import com.xiaolin.types.enums.ResponseCode;
+import com.xiaolin.types.exception.AppException;
 import com.xiaolin.test.support.TestEnvironment;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.Assert;
@@ -30,7 +32,7 @@ public class SshConnectionDomainServiceTest {
     @Resource
     private ISshConnectionService sshConnectionDomainService;
 
-    /** 没有本地 MySQL 凭据时跳过，避免 CI 上误报 */
+    /** 数据库环境前置检查（自动化测试使用内存 H2，无需外部凭据） */
     @Before
     public void requireDatabase() {
         TestEnvironment.assumeDatabase();
@@ -70,7 +72,7 @@ public class SshConnectionDomainServiceTest {
         Assert.assertEquals("默认状态应为未连接", ConnectionStatusEnum.DISCONNECTED, entity.getStatus());
 
         // 查询验证
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(entity.getConnectionId());
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("test-user", entity.getConnectionId());
         Assert.assertNotNull("查询结果不应为空", result);
         Assert.assertEquals("连接名称应匹配", "测试连接-密码认证", result.getConnectionName());
         Assert.assertEquals("主机地址应匹配", "192.168.1.100", result.getHost());
@@ -79,7 +81,7 @@ public class SshConnectionDomainServiceTest {
         Assert.assertEquals("认证类型应匹配", AuthTypeEnum.PASSWORD, result.getAuthType());
 
         // 验证高级配置
-        SshConnectionConfigEntity configResult = sshConnectionDomainService.getConnectionConfig(entity.getConnectionId());
+        SshConnectionConfigEntity configResult = sshConnectionDomainService.getConnectionConfig("test-user", entity.getConnectionId());
         Assert.assertNotNull("高级配置不应为空", configResult);
         Assert.assertEquals("连接超时应匹配", Integer.valueOf(15), configResult.getConnectTimeout());
         Assert.assertEquals("心跳间隔应匹配", Integer.valueOf(30), configResult.getKeepaliveInterval());
@@ -111,7 +113,7 @@ public class SshConnectionDomainServiceTest {
 
         // 验证
         Assert.assertNotNull("连接ID不应为空", entity.getConnectionId());
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(entity.getConnectionId());
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("test-user", entity.getConnectionId());
         Assert.assertNotNull("查询结果不应为空", result);
         Assert.assertEquals("认证类型应为私钥", AuthTypeEnum.PRIVATE_KEY, result.getAuthType());
         Assert.assertEquals("端口应匹配", Integer.valueOf(2222), result.getPort());
@@ -171,10 +173,10 @@ public class SshConnectionDomainServiceTest {
                 .build();
 
         // 执行更新
-        sshConnectionDomainService.updateConnection(updateEntity, updateConfig);
+        sshConnectionDomainService.updateConnection("xiaolin", updateEntity, updateConfig);
 
         // 查询验证
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("xiaolin", connectionId);
         Assert.assertNotNull("查询结果不应为空", result);
         Assert.assertEquals("连接名称应已更新", "测试连接-更新后", result.getConnectionName());
         Assert.assertEquals("主机地址应已更新", "192.168.1.200", result.getHost());
@@ -185,7 +187,7 @@ public class SshConnectionDomainServiceTest {
         Assert.assertEquals("密码应保留原值", "oldPassword", result.getPassword());
 
         // 验证高级配置已更新
-        SshConnectionConfigEntity configResult = sshConnectionDomainService.getConnectionConfig(connectionId);
+        SshConnectionConfigEntity configResult = sshConnectionDomainService.getConnectionConfig("xiaolin", connectionId);
         Assert.assertNotNull("高级配置不应为空", configResult);
         Assert.assertEquals("连接超时应已更新", Integer.valueOf(20), configResult.getConnectTimeout());
         Assert.assertEquals("心跳间隔应已更新", Integer.valueOf(45), configResult.getKeepaliveInterval());
@@ -196,7 +198,7 @@ public class SshConnectionDomainServiceTest {
     /**
      * 测试：更新不存在的连接
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test(expected = AppException.class)
     public void test_updateConnection_notExist() {
         // 构造不存在的连接ID
         SshConnectionEntity entity = SshConnectionEntity.builder()
@@ -207,8 +209,8 @@ public class SshConnectionDomainServiceTest {
                 .username("testuser")
                 .build();
 
-        // 应抛出 IllegalArgumentException
-        sshConnectionDomainService.updateConnection(entity, null);
+        // 不存在或非本人连接按 E0404 处理
+        sshConnectionDomainService.updateConnection("test-user", entity, null);
     }
 
     /**
@@ -230,15 +232,19 @@ public class SshConnectionDomainServiceTest {
         String connectionId = entity.getConnectionId();
 
         // 验证数据存在
-        SshConnectionEntity beforeDelete = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity beforeDelete = sshConnectionDomainService.getConnection("test-user", connectionId);
         Assert.assertNotNull("删除前数据应存在", beforeDelete);
 
         // 执行删除
-        sshConnectionDomainService.deleteConnection(connectionId);
+        sshConnectionDomainService.deleteConnection("test-user", connectionId);
 
-        // 验证删除后查询为空
-        SshConnectionEntity afterDelete = sshConnectionDomainService.getConnection(connectionId);
-        Assert.assertNull("删除后查询结果应为空", afterDelete);
+        // 验证删除后查询按不存在处理（E0404）
+        try {
+            sshConnectionDomainService.getConnection("test-user", connectionId);
+            Assert.fail("删除后查询应抛出 AppException");
+        } catch (AppException e) {
+            Assert.assertEquals(ResponseCode.E0404.getCode(), e.getCode());
+        }
 
         log.info("测试结果：删除连接成功，connectionId:{}", connectionId);
     }
@@ -249,7 +255,7 @@ public class SshConnectionDomainServiceTest {
     @Test(expected = IllegalArgumentException.class)
     public void test_deleteConnection_emptyId() {
         // 应抛出 IllegalArgumentException
-        sshConnectionDomainService.deleteConnection("");
+        sshConnectionDomainService.deleteConnection("test-user", "");
     }
 
     /**
@@ -271,7 +277,7 @@ public class SshConnectionDomainServiceTest {
         String connectionId = entity.getConnectionId();
 
         // 执行查询
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("test-user", connectionId);
 
         // 验证
         Assert.assertNotNull("查询结果不应为空", result);
@@ -291,9 +297,13 @@ public class SshConnectionDomainServiceTest {
      */
     @Test
     public void test_getConnection_notExist() {
-        SshConnectionEntity result = sshConnectionDomainService.getConnection("not-exist-id");
-        Assert.assertNull("查询不存在的连接应返回null", result);
-        log.info("测试结果：查询不存在的连接返回null");
+        try {
+            sshConnectionDomainService.getConnection("test-user", "not-exist-id");
+            Assert.fail("查询不存在的连接应抛出 AppException");
+        } catch (AppException e) {
+            Assert.assertEquals(ResponseCode.E0404.getCode(), e.getCode());
+        }
+        log.info("测试结果：查询不存在的连接按 E0404 处理");
     }
 
     /**
@@ -399,7 +409,7 @@ public class SshConnectionDomainServiceTest {
         String connectionId = entity.getConnectionId();
 
         // 执行查询
-        SshConnectionConfigEntity result = sshConnectionDomainService.getConnectionConfig(connectionId);
+        SshConnectionConfigEntity result = sshConnectionDomainService.getConnectionConfig("test-user", connectionId);
 
         // 验证
         Assert.assertNotNull("高级配置不应为空", result);
@@ -419,9 +429,13 @@ public class SshConnectionDomainServiceTest {
      */
     @Test
     public void test_getConnectionConfig_notExist() {
-        SshConnectionConfigEntity result = sshConnectionDomainService.getConnectionConfig("not-exist-id");
-        Assert.assertNull("查询不存在的配置应返回null", result);
-        log.info("测试结果：查询不存在的配置返回null");
+        try {
+            sshConnectionDomainService.getConnectionConfig("test-user", "not-exist-id");
+            Assert.fail("查询不存在的配置应抛出 AppException");
+        } catch (AppException e) {
+            Assert.assertEquals(ResponseCode.E0404.getCode(), e.getCode());
+        }
+        log.info("测试结果：查询不存在的配置按 E0404 处理");
     }
 
     /**
@@ -450,14 +464,14 @@ public class SshConnectionDomainServiceTest {
         String connectionId = entity.getConnectionId();
 
         try {
-            sshConnectionDomainService.connect(connectionId);
+            sshConnectionDomainService.connect("test-user", connectionId);
             Assert.fail("连接本机未监听端口应当失败并抛异常");
         } catch (RuntimeException expected) {
             log.info("测试结果：连接按预期失败 —— {}", expected.getMessage());
         }
 
         // 无论失败方式如何，都不能被标记成「已连接」
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("test-user", connectionId);
         Assert.assertNotNull("查询结果不应为空", result);
         Assert.assertNotEquals("连接失败时状态不应是已连接", ConnectionStatusEnum.CONNECTED, result.getStatus());
     }
@@ -465,10 +479,10 @@ public class SshConnectionDomainServiceTest {
     /**
      * 测试：连接不存在的连接ID
      */
-    @Test(expected = IllegalArgumentException.class)
+    @Test(expected = AppException.class)
     public void test_connect_notExist() {
-        // 应抛出 IllegalArgumentException
-        sshConnectionDomainService.connect("not-exist-connection-id");
+        // 不存在或非本人连接按 E0404 处理
+        sshConnectionDomainService.connect("test-user", "not-exist-connection-id");
     }
 
     /**
@@ -490,10 +504,10 @@ public class SshConnectionDomainServiceTest {
         String connectionId = entity.getConnectionId();
 
         // 执行断开（即使未连接也不应报错）
-        sshConnectionDomainService.disconnect(connectionId);
+        sshConnectionDomainService.disconnect("test-user", connectionId);
 
         // 验证状态为未连接
-        SshConnectionEntity result = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity result = sshConnectionDomainService.getConnection("test-user", connectionId);
         Assert.assertNotNull("查询结果不应为空", result);
         Assert.assertEquals("断开后状态应为未连接", ConnectionStatusEnum.DISCONNECTED, result.getStatus());
 
@@ -554,7 +568,7 @@ public class SshConnectionDomainServiceTest {
         log.info("1. 创建成功，connectionId:{}", connectionId);
 
         // 2. 查询
-        SshConnectionEntity queryResult = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity queryResult = sshConnectionDomainService.getConnection("lifecycle-user", connectionId);
         Assert.assertNotNull("查询结果不应为空", queryResult);
         Assert.assertEquals("生命周期测试连接", queryResult.getConnectionName());
         log.info("2. 查询成功，name:{}", queryResult.getConnectionName());
@@ -569,11 +583,11 @@ public class SshConnectionDomainServiceTest {
                 .authType(AuthTypeEnum.PASSWORD)
                 .password("")
                 .build();
-        sshConnectionDomainService.updateConnection(updateEntity, null);
+        sshConnectionDomainService.updateConnection("lifecycle-user", updateEntity, null);
         log.info("3. 更新成功");
 
         // 4. 查询验证更新
-        SshConnectionEntity afterUpdate = sshConnectionDomainService.getConnection(connectionId);
+        SshConnectionEntity afterUpdate = sshConnectionDomainService.getConnection("lifecycle-user", connectionId);
         Assert.assertNotNull("更新后查询结果不应为空", afterUpdate);
         Assert.assertEquals("生命周期测试连接-已更新", afterUpdate.getConnectionName());
         Assert.assertEquals("192.168.1.200", afterUpdate.getHost());
@@ -581,12 +595,16 @@ public class SshConnectionDomainServiceTest {
         log.info("4. 更新验证成功，name:{}", afterUpdate.getConnectionName());
 
         // 5. 删除
-        sshConnectionDomainService.deleteConnection(connectionId);
+        sshConnectionDomainService.deleteConnection("lifecycle-user", connectionId);
         log.info("5. 删除成功");
 
-        // 6. 查询验证删除
-        SshConnectionEntity afterDelete = sshConnectionDomainService.getConnection(connectionId);
-        Assert.assertNull("删除后查询结果应为空", afterDelete);
+        // 6. 查询验证删除（按不存在处理，抛 E0404）
+        try {
+            sshConnectionDomainService.getConnection("lifecycle-user", connectionId);
+            Assert.fail("删除后查询应抛出 AppException");
+        } catch (AppException e) {
+            Assert.assertEquals(ResponseCode.E0404.getCode(), e.getCode());
+        }
         log.info("6. 删除验证成功");
 
         log.info("=== 完整生命周期测试通过 ===");

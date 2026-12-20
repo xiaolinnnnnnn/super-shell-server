@@ -122,7 +122,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
         try {
             Session session = sshSessionService.getSession(connectionId);
             if (session == null || !session.isConnected()) {
-                throw new IllegalStateException("SSH会话不可用 connectionId=" + connectionId);
+                throw new IllegalStateException("SSH 连接不可用，请重新连接");
             }
 
             ChannelShell channel = (ChannelShell) session.openChannel("shell");
@@ -175,7 +175,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
         } catch (Exception e) {
             log.error("打开终端会话失败 connectionId={}", connectionId, e);
             cleanup(sessionId);
-            throw new RuntimeException("打开终端失败: " + e.getMessage(), e);
+            throw new RuntimeException("打开终端失败，请检查连接后重试", e);
         }
     }
 
@@ -188,7 +188,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
         lastAccess.put(sessionId, System.currentTimeMillis());
         OutputStream out = outputStreams.get(sessionId);
         if (out == null) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭 sessionId=" + sessionId);
+            throw new IllegalArgumentException("终端会话不存在或已关闭，请重新打开终端");
         }
 
         IOException lastError = null;
@@ -214,7 +214,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
             }
         }
         log.error("写入终端失败 (已重试 {} 次) sessionId={}", WRITE_MAX_RETRIES, sessionId, lastError);
-        throw new RuntimeException("写入终端失败: " + lastError.getMessage(), lastError);
+        throw new RuntimeException("写入终端失败，请检查连接后重试", lastError);
     }
 
     @Override
@@ -313,7 +313,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
                                         BooleanSupplier abort) {
         StringBuilder frontBuffer = outputBuffers.get(sessionId);
         if (frontBuffer == null) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭 sessionId=" + sessionId);
+            throw new IllegalArgumentException("终端会话不存在或已关闭，请重新打开终端");
         }
 
         // 创建或获取AI命令独立缓冲区
@@ -344,12 +344,12 @@ public class TerminalSessionPort implements ITerminalSessionPort {
             try {
                 OutputStream out = outputStreams.get(sessionId);
                 if (out == null) {
-                    throw new IllegalStateException("终端输出流不可用 sessionId=" + sessionId);
+                    throw new IllegalStateException("终端会话不可用，请重新打开终端");
                 }
                 out.write(fullCommand.getBytes(StandardCharsets.UTF_8));
                 out.flush();
             } catch (IOException e) {
-                throw new RuntimeException("写入终端失败: " + e.getMessage(), e);
+                throw new RuntimeException("写入终端失败，请检查连接后重试", e);
             }
             log.info("[executeCommandAndWait] 命令已写入 sessionId={} command={}", sessionId, command);
 
@@ -592,7 +592,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
     public void resize(String sessionId, int cols, int rows) {
         ChannelShell channel = channels.get(sessionId);
         if (channel == null || !channel.isConnected()) {
-            throw new IllegalArgumentException("终端会话不存在或已关闭 sessionId=" + sessionId);
+            throw new IllegalArgumentException("终端会话不存在或已关闭，请重新打开终端");
         }
 
         try {
@@ -600,7 +600,7 @@ public class TerminalSessionPort implements ITerminalSessionPort {
             log.debug("终端大小已调整 sessionId={} {}x{}", sessionId, cols, rows);
         } catch (Exception e) {
             log.error("调整终端大小失败 sessionId={}", sessionId, e);
-            throw new RuntimeException("调整终端大小失败: " + e.getMessage(), e);
+            throw new RuntimeException("调整终端大小失败，请稍后重试", e);
         }
     }
 

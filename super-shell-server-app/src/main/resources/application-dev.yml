@@ -22,10 +22,17 @@ spring:
       - classpath:agent/ssh-agent.yml
 #      - classpath:agent/parallel_research_app.yml
   datasource:
-    username: ${SUPER_SHELL_DB_USERNAME:root}
-    password: ${SUPER_SHELL_DB_PASSWORD}
-    url: jdbc:mysql://${SUPER_SHELL_DB_HOST:127.0.0.1}:${SUPER_SHELL_DB_PORT:3306}/${SUPER_SHELL_DB_NAME:super_shell}?useUnicode=true&characterEncoding=utf8&autoReconnect=true&zeroDateTimeBehavior=convertToNull&serverTimezone=UTC&useSSL=false
-    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 本地嵌入式 H2 文件库（默认落在 ./data/db/super_shell.mv.db，可通过 SUPER_SHELL_H2_PATH 覆盖路径）
+    url: jdbc:h2:file:${SUPER_SHELL_H2_PATH:./data/db/super_shell};MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE
+    driver-class-name: org.h2.Driver
+    username: ${SUPER_SHELL_H2_USERNAME:sa}
+    password: ${SUPER_SHELL_H2_PASSWORD:}
+  sql:
+    init:
+      # 启动时自动执行幂等建表脚本（新装环境自动建表；已有数据的 H2 文件不受影响）
+      mode: always
+      schema-locations: classpath:db/h2/schema.sql
+      continue-on-error: false
   hikari:
     pool-name: Retail_HikariCP
     minimum-idle: 15 #最小空闲连接数量
@@ -47,3 +54,22 @@ logging:
   level:
     root: info
   config: classpath:logback-spring.xml
+
+# 登录认证（Sa-Token）
+sa-token:
+  token-name: Authorization     # 请求头名
+  token-prefix: Bearer          # 请求头前缀，前端传 "Bearer <token>"
+  timeout: 2592000              # token 有效期 30 天（秒）
+  active-timeout: -1            # 不因闲置失效
+  is-concurrent: true           # 同账号允许多端同时登录
+  is-share: true                # 多端共用同一 token
+  token-style: uuid
+  is-log: false
+  is-print: false
+
+# 官网账号中心（本地后端服务端调用，唯一账号权威源）
+super-shell:
+  website:
+    base-url: ${SUPER_SHELL_WEBSITE_BASE_URL:http://127.0.0.1:3001}
+    connect-timeout-ms: ${SUPER_SHELL_WEBSITE_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${SUPER_SHELL_WEBSITE_READ_TIMEOUT_MS:5000}

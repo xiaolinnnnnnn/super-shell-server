@@ -69,7 +69,7 @@ public class DynamicAgentOrchestrator {
                         .filter(task -> task.getStatus() == TaskStatus.PENDING)
                         .forEach(task -> {
                             task.setStatus(TaskStatus.SKIPPED);
-                            task.setError("skipped by failFast: another task failed");
+                            task.setError("因其他任务失败已跳过");
                         });
                 break;
             }
@@ -84,7 +84,7 @@ public class DynamicAgentOrchestrator {
                                     || parent.getStatus() == TaskStatus.SKIPPED))
                     .forEach(task -> {
                         task.setStatus(TaskStatus.SKIPPED);
-                        task.setError("skipped: dependency failed or skipped");
+                        task.setError("依赖任务未成功，已跳过");
                     });
 
             // 就绪任务：PENDING 且所有依赖任务均已 COMPLETED
@@ -108,7 +108,7 @@ public class DynamicAgentOrchestrator {
                             dispatchService.execute(context, task);
                         } catch (Exception exception) {
                             task.setStatus(TaskStatus.FAILED);
-                            task.setError(exception.getMessage());
+                            task.setError("执行失败，请稍后重试");
                         } finally {
                             concurrency.release();
                         }

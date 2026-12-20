@@ -134,7 +134,7 @@ public class AICallNode extends AbstractAgentReActSupport {
         // 1. 获取 Agent 注册信息和 ADK Runner
         AiAgentRegisterVO aiAgentRegisterVO = defaultArmoryFactory.getAiAgentRegisterVO(dynamicContext.getAgentId());
         if (aiAgentRegisterVO == null) {
-            throw new RuntimeException("Agent not found: " + dynamicContext.getAgentId());
+            throw new RuntimeException("智能体配置不存在，请重新选择智能体");
         }
         Runner runner = aiAgentRegisterVO.getRunner();
 
@@ -151,7 +151,7 @@ public class AICallNode extends AbstractAgentReActSupport {
                 aiAgentRegisterVO.getAppName(),
                 dynamicContext.getUserId(),
                 dynamicContext.getSessionId(),
-                dynamicContext.getAgentId(),
+                dynamicContext.getSourceAgentId(),
                 dynamicContext.getMessageHistory(),
                 lastUserMessage);
 
@@ -167,7 +167,7 @@ public class AICallNode extends AbstractAgentReActSupport {
         dynamicContext.setMessageHistory(new ArrayList<>(trimmedHistory));
 
         // 5. 绑定终端会话（失效即解绑，缺省回退缓存；null = 本轮没有可用终端）
-        String terminalSessionId = terminalSessionBinder.rebindAlive(dynamicContext);
+        String terminalSessionId = terminalSessionBinder.rebindAlive(dynamicContext.getUserId(), dynamicContext);
 
         // 6. 构建富化消息：首步 = 动态上下文 + 中断续跑；后续step = 续跑指令（绝不重发原问题）
         String enrichedMessage;
@@ -307,11 +307,9 @@ public class AICallNode extends AbstractAgentReActSupport {
     private IntentResultVO classifyAndSyncIntent(AiAgentRegisterVO register,
                                                   DefaultReActFactory.DynamicContext dynamicContext,
                                                   String lastUserMessage) {
-        if (register.getLlmApi() != null) {
-            intentService.configure(register.getLlmApi(), register.getChatModelName());
-        }
         IntentResultVO intentResult = intentService.classify(
-                dynamicContext.getSessionId(), dynamicContext.getUserId(), lastUserMessage);
+                dynamicContext.getSessionId(), dynamicContext.getUserId(), lastUserMessage,
+                register.getLlmApi(), register.getChatModelName());
         log.info("识别到用户意图: {}, 置信度: {}, 候选: {}, 重分类: {}",
                 intentResult.getIntent().getLabel(),
                 intentResult.getConfidence(),

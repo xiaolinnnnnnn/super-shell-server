@@ -1,6 +1,6 @@
 package com.xiaolin.domain.agent.model.entity;
 
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

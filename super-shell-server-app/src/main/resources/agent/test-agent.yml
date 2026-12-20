@@ -9,13 +9,7 @@ ai:
             agent-name: 测试智能体01
             agent-desc: 一个测试的智能体
           module:
-            ai-api:
-              base-url: https://apis.itedus.cn
-              api-key: ${SUPER_SHELL_AI_API_KEY}
-              completions-path: v1/chat/completions
-              embeddings-path: v1/embeddings
             chat-model:
-              model: gpt-4.1
               tool-mcp-list:
                 - sse:
                     name: baidu-search

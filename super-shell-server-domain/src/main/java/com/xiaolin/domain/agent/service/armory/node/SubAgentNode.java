@@ -5,10 +5,11 @@ import com.google.adk.agents.BaseAgent;
 import com.google.adk.agents.LlmAgent;
 import com.google.adk.models.springai.SpringAI;
 import com.xiaolin.domain.agent.model.entity.ArmoryCommandEntity;
-import com.xiaolin.domain.agent.model.valobj.AiAgentConfigTableVO;
+import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.model.valobj.AiAgentRegisterVO;
 import com.xiaolin.domain.agent.service.ITurnControlService;
 import com.xiaolin.domain.agent.service.armory.AbstractArmorySupport;
+import com.xiaolin.domain.agent.service.armory.catalog.RuntimeAgentSessionCatalog;
 import com.xiaolin.domain.agent.service.armory.factory.DefaultArmoryFactory;
 import com.xiaolin.domain.agent.service.armory.matter.custom4adk.factory.CustomRunnerFactory;
 import com.xiaolin.domain.agent.service.armory.matter.tools.dispatch.BatchSubAgentDispatchTool;
@@ -44,6 +45,9 @@ public class SubAgentNode extends AbstractArmorySupport {
 
     @Resource
     private DynamicAgentOrchestrator dynamicAgentOrchestrator;
+
+    @Resource
+    private RuntimeAgentSessionCatalog runtimeAgentSessionCatalog;
 
     @Resource
     private PlannerAgentBuilder plannerAgentBuilder;
@@ -82,7 +86,7 @@ public class SubAgentNode extends AbstractArmorySupport {
                 BaseAgent subAgent = agentGroup.get(subAgentName);
                 if (subAgent == null) {
                     throw new IllegalArgumentException(
-                            "sub agent not found: " + subAgentName);
+                            "子智能体配置不存在，请检查智能体配置");
                 }
                 adkTools.add(new SubAgentDispatchTool(subAgent, customRunnerFactory, turnControlService));
             }
@@ -90,7 +94,8 @@ public class SubAgentNode extends AbstractArmorySupport {
             // 批量派发工具：主 Agent 自行拆解任务列表并发派发
             adkTools.add(new BatchSubAgentDispatchTool(
                     agents.stream().map(AiAgentConfigTableVO.Module.Agent::getName).toList(),
-                    dynamicAgentOrchestrator));
+                    dynamicAgentOrchestrator,
+                    runtimeAgentSessionCatalog));
 
             // 动态规划派发工具：由独立规划器 LLM 生成任务计划后派发
             adkTools.add(new DynamicPlanDispatchTool(
@@ -100,7 +105,8 @@ public class SubAgentNode extends AbstractArmorySupport {
                     planValidator,
                     dynamicContext.getLlmApi(),
                     modelName,
-                    agents.stream().map(AiAgentConfigTableVO.Module.Agent::getName).toList()));
+                    agents.stream().map(AiAgentConfigTableVO.Module.Agent::getName).toList(),
+                    runtimeAgentSessionCatalog));
 
             // 和前面node节点里一样，创建智能体
             LlmAgent parentAgent = LlmAgent.builder()

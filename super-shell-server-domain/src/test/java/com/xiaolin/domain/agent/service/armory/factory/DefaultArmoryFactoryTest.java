@@ -10,7 +10,7 @@ import org.springframework.context.ApplicationContext;
 import java.lang.reflect.Field;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -41,7 +41,8 @@ public class DefaultArmoryFactoryTest {
             fail("未装配的 agentId 应抛 AppException");
         } catch (AppException e) {
             assertEquals(ResponseCode.E0001.getCode(), e.getCode());
-            assertTrue("错误信息应包含出错的 agentId", e.getInfo().contains(UNKNOWN_AGENT_ID));
+            assertEquals(ResponseCode.E0001.getInfo(), e.getInfo());
+            assertFalse("错误信息不应暴露内部 agentId", e.getInfo().contains(UNKNOWN_AGENT_ID));
         }
     }
 
