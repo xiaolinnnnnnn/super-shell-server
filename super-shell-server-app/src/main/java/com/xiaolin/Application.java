@@ -14,7 +14,8 @@ public class Application {
 
     public static void main(String[] args) {
         // run 返回时上下文已刷新，ApplicationReadyEvent 中的智能体装配也已执行完毕
-        SpringApplication.run(Application.class);
+        // 透传命令行参数：桌面端验证启动时通过 --server.address/--server.port 指定本机回环地址与空闲端口
+        SpringApplication.run(Application.class, args);
 
         AnsiOutput.setEnabled(AnsiOutput.Enabled.ALWAYS);
         System.out.println(AnsiOutput.toString(AnsiColor.GREEN, STARTED_BANNER));

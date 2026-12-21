@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xiaolin.infrastructure.dao.ISyncVersionDao">
+
+    <resultMap id="SyncUserMap" type="com.xiaolin.infrastructure.dao.po.SyncUserPO">
+        <result column="user_id" property="userId"/>
+        <result column="username" property="username"/>
+        <result column="nickname" property="nickname"/>
+        <result column="role" property="role"/>
+        <result column="cloud_uid" property="cloudUid"/>
+        <result column="cloud_bound_at" property="cloudBoundAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <resultMap id="SyncSshConnectionMap" type="com.xiaolin.infrastructure.dao.po.SyncSshConnectionPO">
+        <result column="connection_id" property="connectionId"/>
+        <result column="connection_name" property="connectionName"/>
+        <result column="host" property="host"/>
+        <result column="port" property="port"/>
+        <result column="username" property="username"/>
+        <result column="auth_type" property="authType"/>
+        <result column="has_password" property="hasPassword"/>
+        <result column="has_private_key" property="hasPrivateKey"/>
+        <result column="connect_timeout" property="connectTimeout"/>
+        <result column="keepalive_interval" property="keepaliveInterval"/>
+        <result column="startup_command" property="startupCommand"/>
+        <result column="compression" property="compression"/>
+        <result column="strict_host_key_check" property="strictHostKeyCheck"/>
+    </resultMap>
+
+    <resultMap id="SyncModelConfigMap" type="com.xiaolin.infrastructure.dao.po.SyncModelConfigPO">
+        <result column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="base_url" property="baseUrl"/>
+        <result column="model_name" property="modelName"/>
+        <result column="completions_path" property="completionsPath"/>
+        <result column="reasoning_effort" property="reasoningEffort"/>
+        <result column="updated_at" property="updatedAt"/>
+        <result column="has_api_key" property="hasApiKey"/>
+    </resultMap>
+
+    <resultMap id="SyncAgentConfigMap" type="com.xiaolin.infrastructure.dao.po.SyncAgentConfigPO">
+        <result column="id" property="id"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="name" property="name"/>
+        <result column="description" property="description"/>
+        <result column="model_config_id" property="modelConfigId"/>
+        <result column="enabled" property="enabled"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <resultMap id="SyncChatSessionMap" type="com.xiaolin.infrastructure.dao.po.SyncChatSessionPO">
+        <result column="id" property="id"/>
+        <result column="agent_id" property="agentId"/>
+        <result column="title" property="title"/>
+        <result column="message_count" property="messageCount"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+
+    <resultMap id="SyncChatMessageSummaryMap" type="com.xiaolin.infrastructure.dao.po.SyncChatMessageSummaryPO">
+        <result column="message_count" property="messageCount"/>
+        <result column="max_id" property="maxId"/>
+        <result column="total_length" property="totalLength"/>
+    </resultMap>
+
+    <!-- 用户资料（昵称 / 角色 / 官网绑定状态） -->
+    <select id="queryUserList" resultMap="SyncUserMap">
+        SELECT user_id, username, nickname, role, cloud_uid, cloud_bound_at, updated_at
+        FROM sys_user
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- SSH 连接列表与高级配置（排除运行态 status / updated_at，避免连接状态变化触发无意义刷新） -->
+    <select id="querySshConnectionList" resultMap="SyncSshConnectionMap">
+        SELECT c.connection_id, c.connection_name, c.host, c.port, c.username, c.auth_type,
+               CASE WHEN c.password IS NULL OR c.password = '' THEN 0 ELSE 1 END AS has_password,
+               CASE WHEN c.private_key IS NULL OR c.private_key = '' THEN 0 ELSE 1 END AS has_private_key,
+               COALESCE(cfg.connect_timeout, 0) AS connect_timeout,
+               COALESCE(cfg.keepalive_interval, 0) AS keepalive_interval,
+               COALESCE(cfg.startup_command, '') AS startup_command,
+               COALESCE(cfg.compression, 0) AS compression,
+               COALESCE(cfg.strict_host_key_check, 0) AS strict_host_key_check
+        FROM ssh_connection c
+        LEFT JOIN ssh_connection_config cfg ON cfg.connection_id = c.connection_id
+        WHERE c.user_id = #{userId} AND c.deleted = 0
+        ORDER BY c.id
+    </select>
+
+    <!-- 模型配置（不读取密钥内容，只看是否存在） -->
+    <select id="queryModelConfigList" resultMap="SyncModelConfigMap">
+        SELECT id, name, base_url, model_name, completions_path, reasoning_effort, updated_at,
+               CASE WHEN api_key IS NULL OR api_key = '' THEN 0 ELSE 1 END AS has_api_key
+        FROM model_config
+        WHERE user_id = #{userId} AND deleted = 0
+        ORDER BY id
+    </select>
+
+    <!-- 智能体配置与模型绑定 -->
+    <select id="queryAgentConfigList" resultMap="SyncAgentConfigMap">
+        SELECT id, agent_id, name, description, model_config_id, enabled, updated_at
+        FROM agent_config
+        WHERE user_id = #{userId}
+        ORDER BY id
+    </select>
+
+    <!-- 历史会话列表 -->
+    <select id="queryChatSessionList" resultMap="SyncChatSessionMap">
+        SELECT id, agent_id, title, message_count, created_at, updated_at
+        FROM chat_session
+        WHERE user_id = #{userId}
+        ORDER BY id
+    </select>
+
+    <!-- 历史消息（条数 / 最大 id / 总长度，覆盖新增、删除与内容修改） -->
+    <select id="queryChatMessageSummary" resultMap="SyncChatMessageSummaryMap">
+        SELECT COUNT(*) AS message_count,
+               COALESCE(MAX(id), 0) AS max_id,
+               COALESCE(SUM(LENGTH(content)), 0) AS total_length
+        FROM chat_message
+        WHERE session_id IN (SELECT id FROM chat_session WHERE user_id = #{userId})
+    </select>
+
+</mapper>
