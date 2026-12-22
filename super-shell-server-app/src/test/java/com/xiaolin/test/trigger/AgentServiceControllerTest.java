@@ -3,9 +3,11 @@ package com.xiaolin.test.trigger;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xiaolin.api.dto.ChatRequestDTO;
 import com.xiaolin.api.dto.ChatResponseDTO;
+import com.xiaolin.api.dto.PromptEnhanceRequestDTO;
 import com.xiaolin.api.response.Response;
 import com.xiaolin.cases.IAgentReActServiceCase;
 import com.xiaolin.domain.agent.service.IChatService;
+import com.xiaolin.domain.agent.service.IPromptService;
 import com.xiaolin.trigger.http.AgentController;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
@@ -40,6 +42,7 @@ import static org.mockito.Mockito.when;
 public class AgentServiceControllerTest {
 
     private IChatService chatService;
+    private IPromptService promptService;
     private IAgentReActServiceCase aiAgentReActServiceCase;
     private AgentController controller;
     private MockedStatic<StpUtil> stpUtilMock;
@@ -47,6 +50,7 @@ public class AgentServiceControllerTest {
     @Before
     public void setUp() throws Exception {
         chatService = mock(IChatService.class);
+        promptService = mock(IPromptService.class);
         aiAgentReActServiceCase = mock(IAgentReActServiceCase.class);
 
         stpUtilMock = mockStatic(StpUtil.class);
@@ -54,6 +58,7 @@ public class AgentServiceControllerTest {
 
         controller = new AgentController();
         setField(controller, "chatService", chatService);
+        setField(controller, "promptService", promptService);
         setField(controller, "aiAgentReActServiceCase", aiAgentReActServiceCase);
     }
 
@@ -142,6 +147,38 @@ public class AgentServiceControllerTest {
         } catch (Exception ignored) {
             // 预期：已被 completeWithError 关闭
         }
+    }
+
+    @Test
+    public void enhancePrompt_shouldDelegateAndReturnOptimizedPrompt() {
+        PromptEnhanceRequestDTO requestDTO = new PromptEnhanceRequestDTO();
+        requestDTO.setPrompt("帮我查下 nginx 为什么 502");
+        requestDTO.setAgentId("100000");
+        requestDTO.setSessionId("session-001");
+        requestDTO.setTerminalSessionId("terminal-001");
+        when(promptService.enhancePrompt(
+                "user-001", "100000", "session-001", "帮我查下 nginx 为什么 502", "terminal-001"))
+                .thenReturn("请检查 nginx 的 upstream 配置与错误日志，定位 502 原因并给出修复方案");
+
+        Response<String> response = controller.enhancePrompt(requestDTO, null, null, null, null);
+
+        assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
+        assertEquals("提示词已增强", response.getInfo());
+        assertEquals("请检查 nginx 的 upstream 配置与错误日志，定位 502 原因并给出修复方案", response.getData());
+        verify(promptService, times(1)).enhancePrompt(
+                "user-001", "100000", "session-001", "帮我查下 nginx 为什么 502", "terminal-001");
+    }
+
+    @Test
+    public void enhancePrompt_shouldSupportLegacyQueryParamCall() {
+        when(promptService.enhancePrompt("user-001", null, null, "原始提示词", null))
+                .thenReturn("优化后的提示词");
+
+        Response<String> response = controller.enhancePrompt(null, "原始提示词", null, null, null);
+
+        assertEquals(ResponseCode.SUCCESS.getCode(), response.getCode());
+        assertEquals("优化后的提示词", response.getData());
+        verify(promptService, times(1)).enhancePrompt("user-001", null, null, "原始提示词", null);
     }
 
     private ChatRequestDTO buildRequest(String sessionId) {

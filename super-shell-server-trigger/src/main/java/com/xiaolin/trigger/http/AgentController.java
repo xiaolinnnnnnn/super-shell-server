@@ -8,6 +8,7 @@ import com.xiaolin.cases.IAgentReActServiceCase;
 import com.xiaolin.domain.agent.model.entity.AgentConfigEntity;
 import com.xiaolin.domain.agent.model.valobj.properties.AiAgentConfigTableVO;
 import com.xiaolin.domain.agent.service.IChatService;
+import com.xiaolin.domain.agent.service.IPromptService;
 import com.xiaolin.domain.agent.service.IAgentConfigService;
 import com.xiaolin.types.enums.ResponseCode;
 import com.xiaolin.types.exception.AppException;
@@ -44,6 +45,10 @@ public class AgentController implements IAgentApi {
     /** 用户智能体配置（模型绑定状态） */
     @Resource
     private IAgentConfigService agentConfigService;
+
+    /** 提示词服务（提示词增强） */
+    @Resource
+    private IPromptService promptService;
 
     /** ReAct 对话编排（流式 / 非流式） */
     @Resource
@@ -258,6 +263,38 @@ public class AgentController implements IAgentApi {
         return Response.<Void>builder()
                 .code(ResponseCode.SUCCESS.getCode())
                 .info("已重命名")
+                .build();
+    }
+
+    /**
+     * 增强提示词：结合会话上下文、意图识别与用户绑定模型输出优化后的提示词。
+     *
+     * <p>优先读取 JSON 请求体（{@link PromptEnhanceRequestDTO}），同时兼容旧的 prompt 查询参数调用。
+     */
+    @RequestMapping(value = "enhance_prompt", method = RequestMethod.POST)
+    public Response<String> enhancePrompt(
+            @RequestBody(required = false) PromptEnhanceRequestDTO requestDTO,
+            @RequestParam(value = "prompt", required = false) String prompt,
+            @RequestParam(value = "agentId", required = false) String agentId,
+            @RequestParam(value = "sessionId", required = false) String sessionId,
+            @RequestParam(value = "terminalSessionId", required = false) String terminalSessionId) {
+        String userId = StpUtil.getLoginIdAsString();
+        String finalPrompt = requestDTO != null ? requestDTO.getPrompt() : prompt;
+        String finalAgentId = StringUtils.defaultIfBlank(
+                requestDTO != null ? requestDTO.getAgentId() : null, agentId);
+        String finalSessionId = StringUtils.defaultIfBlank(
+                requestDTO != null ? requestDTO.getSessionId() : null, sessionId);
+        String finalTerminalId = StringUtils.defaultIfBlank(
+                requestDTO != null ? requestDTO.getTerminalSessionId() : null, terminalSessionId);
+        log.info("增强提示词 userId={} sessionId={} agentId={} promptLength={}",
+                userId, finalSessionId, finalAgentId, finalPrompt == null ? 0 : finalPrompt.length());
+
+        String optimized = promptService.enhancePrompt(
+                userId, finalAgentId, finalSessionId, finalPrompt, finalTerminalId);
+        return Response.<String>builder()
+                .code(ResponseCode.SUCCESS.getCode())
+                .info("提示词已增强")
+                .data(optimized)
                 .build();
     }
 }

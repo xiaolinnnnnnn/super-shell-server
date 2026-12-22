@@ -49,3 +49,6 @@ logs/
 deps.txt
 /.openidea/
 /docs/archive/
+tmp/
+pid
+

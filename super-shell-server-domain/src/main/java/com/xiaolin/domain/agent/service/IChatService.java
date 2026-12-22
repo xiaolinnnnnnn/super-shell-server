@@ -8,6 +8,7 @@ import com.google.adk.events.Event;
 import io.reactivex.rxjava3.core.Flowable;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 对话与会话管理领域服务接口
@@ -36,6 +37,8 @@ public interface IChatService {
     List<String> handleMessage(String userId, String agentId, String message);
 
     List<String> handleMessage(String userId, String agentId, String sessionId, String message);
+
+    List<String> handleMessage(ChatCommandEntity chatCommandEntity);
 
     Flowable<Event> handleMessageStream(String userId, String agentId, String sessionId, String message);
 
@@ -69,6 +72,14 @@ public interface IChatService {
      */
     ChatSessionEntity getOwnedSession(String userId, String sessionId);
 
-    List<String> handleMessage(ChatCommandEntity chatCommandEntity);
+    /**
+     * 查询业务会话绑定的 SSH 终端会话 ID。
+     *
+     * @param sessionId 业务会话 ID
+     * @return 绑定的终端会话 ID，未绑定返回空
+     */
+    Optional<String> getTerminalSession(String sessionId);
+
+
 
 }

@@ -149,6 +149,7 @@ public class ChatService implements IChatService {
     }
 
     /** 查询业务会话绑定的 SSH 终端会话 ID，未绑定时返回 Optional.empty() */
+    @Override
     public Optional<String> getTerminalSession(String sessionId) {
         return Optional.ofNullable(sessionTerminalContext.get(sessionId));
     }

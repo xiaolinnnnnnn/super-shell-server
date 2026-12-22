@@ -52,6 +52,11 @@ public interface IPromptService {
     void detectAndRecordMilestone(String sessionId, String role, String content);
 
     /**
+     * AI增强用户原始提示词
+     */
+    String enhancePrompt(String userId, String agentId, String sessionId, String prompt, String terminalSessionId);
+
+    /**
      * 清理指定会话的里程碑缓存。
      *
      * @param sessionId 会话 ID
